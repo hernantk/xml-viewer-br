@@ -99,6 +99,8 @@ pub struct Det {
     pub imposto: Imposto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inf_ad_prod: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_item: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,21 +218,55 @@ pub struct IbsCbsItem {
     #[serde(rename = "cClassTrib", skip_serializing_if = "Option::is_none")]
     pub c_class_trib: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub ind_doacao: Option<String>,
+    #[serde(rename = "vBC", skip_serializing_if = "Option::is_none")]
     pub v_bc: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pIBSUF", skip_serializing_if = "Option::is_none")]
     pub p_ibsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pIBSUFEfet", skip_serializing_if = "Option::is_none")]
+    pub p_ibsuf_efet: Option<String>,
+    #[serde(rename = "pRedAliqUF", skip_serializing_if = "Option::is_none")]
+    pub p_red_aliq_uf: Option<String>,
+    #[serde(rename = "vDifUF", skip_serializing_if = "Option::is_none")]
+    pub v_dif_uf: Option<String>,
+    #[serde(rename = "vDevTribUF", skip_serializing_if = "Option::is_none")]
+    pub v_dev_trib_uf: Option<String>,
+    #[serde(rename = "vIBSUF", skip_serializing_if = "Option::is_none")]
     pub v_ibsuf: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pIBSMun", skip_serializing_if = "Option::is_none")]
     pub p_ibsmun: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pIBSMunEfet", skip_serializing_if = "Option::is_none")]
+    pub p_ibsmun_efet: Option<String>,
+    #[serde(rename = "pRedAliqMun", skip_serializing_if = "Option::is_none")]
+    pub p_red_aliq_mun: Option<String>,
+    #[serde(rename = "vDifMun", skip_serializing_if = "Option::is_none")]
+    pub v_dif_mun: Option<String>,
+    #[serde(rename = "vDevTribMun", skip_serializing_if = "Option::is_none")]
+    pub v_dev_trib_mun: Option<String>,
+    #[serde(rename = "vIBSMun", skip_serializing_if = "Option::is_none")]
     pub v_ibsmun: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vIBS", skip_serializing_if = "Option::is_none")]
     pub v_ibs: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pCBS", skip_serializing_if = "Option::is_none")]
     pub p_cbs: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pCBSEfet", skip_serializing_if = "Option::is_none")]
+    pub p_cbs_efet: Option<String>,
+    #[serde(rename = "pRedAliqCBS", skip_serializing_if = "Option::is_none")]
+    pub p_red_aliq_cbs: Option<String>,
+    #[serde(rename = "vDifCBS", skip_serializing_if = "Option::is_none")]
+    pub v_dif_cbs: Option<String>,
+    #[serde(rename = "vDevTribCBS", skip_serializing_if = "Option::is_none")]
+    pub v_dev_trib_cbs: Option<String>,
+    #[serde(rename = "vCBS", skip_serializing_if = "Option::is_none")]
     pub v_cbs: Option<String>,
+    #[serde(rename = "vTotIBSMonoItem", skip_serializing_if = "Option::is_none")]
+    pub v_tot_ibs_mono_item: Option<String>,
+    #[serde(rename = "vTotCBSMonoItem", skip_serializing_if = "Option::is_none")]
+    pub v_tot_cbs_mono_item: Option<String>,
+    #[serde(rename = "vIBSEstCred", skip_serializing_if = "Option::is_none")]
+    pub v_ibs_est_cred: Option<String>,
+    #[serde(rename = "vCBSEstCred", skip_serializing_if = "Option::is_none")]
+    pub v_cbs_est_cred: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,9 +274,13 @@ pub struct IbsCbsItem {
 pub struct IsItem {
     #[serde(rename = "CST", skip_serializing_if = "Option::is_none")]
     pub cst: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "cClassTrib", skip_serializing_if = "Option::is_none")]
+    pub c_class_trib: Option<String>,
+    #[serde(rename = "vBC", skip_serializing_if = "Option::is_none")]
     pub v_bc: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "pIS", skip_serializing_if = "Option::is_none")]
+    pub p_is: Option<String>,
+    #[serde(rename = "vIS", skip_serializing_if = "Option::is_none")]
     pub v_is: Option<String>,
 }
 
@@ -292,19 +332,23 @@ pub struct Total {
     pub ibscbs_tot: Option<IbsCbsTot>,
     #[serde(rename = "ISTot", skip_serializing_if = "Option::is_none")]
     pub is_tot: Option<IsTot>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vNFTot", skip_serializing_if = "Option::is_none")]
     pub v_nf_tot: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IbsCbsTot {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vBCIBSCBS", skip_serializing_if = "Option::is_none")]
     pub v_bcibscbs: Option<String>,
     #[serde(rename = "gIBS", skip_serializing_if = "Option::is_none")]
     pub g_ibs: Option<GIbsTot>,
     #[serde(rename = "gCBS", skip_serializing_if = "Option::is_none")]
     pub g_cbs: Option<GCbsTot>,
+    #[serde(rename = "gMono", skip_serializing_if = "Option::is_none")]
+    pub g_mono: Option<GMonoTot>,
+    #[serde(rename = "gEstornoCred", skip_serializing_if = "Option::is_none")]
+    pub g_estorno_cred: Option<GEstornoCredTot>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -314,8 +358,12 @@ pub struct GIbsTot {
     pub g_ibsuf: Option<GIbsUfMunTot>,
     #[serde(rename = "gIBSMun", skip_serializing_if = "Option::is_none")]
     pub g_ibsmun: Option<GIbsUfMunTot>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vIBS", skip_serializing_if = "Option::is_none")]
     pub v_ibs: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_cred_pres: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_cred_pres_cond_sus: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -338,14 +386,44 @@ pub struct GCbsTot {
     pub v_dif: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub v_dev_trib: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vCBS", skip_serializing_if = "Option::is_none")]
     pub v_cbs: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_cred_pres: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_cred_pres_cond_sus: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GMonoTot {
+    #[serde(rename = "vIBSMono", skip_serializing_if = "Option::is_none")]
+    pub v_ibs_mono: Option<String>,
+    #[serde(rename = "vCBSMono", skip_serializing_if = "Option::is_none")]
+    pub v_cbs_mono: Option<String>,
+    #[serde(rename = "vIBSMonoReten", skip_serializing_if = "Option::is_none")]
+    pub v_ibs_mono_reten: Option<String>,
+    #[serde(rename = "vCBSMonoReten", skip_serializing_if = "Option::is_none")]
+    pub v_cbs_mono_reten: Option<String>,
+    #[serde(rename = "vIBSMonoRet", skip_serializing_if = "Option::is_none")]
+    pub v_ibs_mono_ret: Option<String>,
+    #[serde(rename = "vCBSMonoRet", skip_serializing_if = "Option::is_none")]
+    pub v_cbs_mono_ret: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GEstornoCredTot {
+    #[serde(rename = "vIBSEstCred", skip_serializing_if = "Option::is_none")]
+    pub v_ibs_est_cred: Option<String>,
+    #[serde(rename = "vCBSEstCred", skip_serializing_if = "Option::is_none")]
+    pub v_cbs_est_cred: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IsTot {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "vIS", skip_serializing_if = "Option::is_none")]
     pub v_is: Option<String>,
 }
 

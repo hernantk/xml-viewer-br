@@ -1,7 +1,7 @@
 import type { ParsedDocument, DocumentType } from "@/types/common";
 import type { Nfe, InfNFe, Ide, Emit, Dest, Det, Prod, Rastro, Med, Imposto, IcmsGroup, IpiGroup, PisGroup, CofinsGroup, Total, ICMSTot, Transp, Transporta, VeicTransp, Vol, Cobr, Fatura, Duplicata, Pag, InfAdic, ProtNFe, IbsCbsItem, IsItem, IbsCbsTot, IsTot } from "@/types/nfe";
 import type { Cte, InfCte, IdeCte, EmitCte, PartyCte, VPrest, ImpCte, IcmsCte, InfCTeNorm, InfCarga, InfDoc, InfModal, ComplCte, ProtCTe } from "@/types/cte";
-import type { CompNfse, InfNfse, ValoresNfse, PrestadorServico, TomadorServico, EnderecoNfse, Contato, OrgaoGerador, DeclaracaoPrestacaoServico, Servico, ValoresServico, SpedCompNfse } from "@/types/nfse";
+import type { CompNfse, InfNfse, ValoresNfse, PrestadorServico, TomadorServico, EnderecoNfse, Contato, OrgaoGerador, DeclaracaoPrestacaoServico, Servico, ValoresServico, SpedCompNfse, SpedIbsCbsDps, SpedIbsCbsNfse } from "@/types/nfse";
 
 function getEl(parent: Element, tagName: string): Element | null {
   return parent.getElementsByTagName(tagName)[0] || null;
@@ -223,7 +223,8 @@ function parseDet(el: Element): Det {
     nItem: el.getAttribute("nItem") || "",
     prod: parseProd(prodEl),
     imposto: parseImposto(impostoEl),
-    infAdProd: getTxt(el, "infAdProd") || undefined,
+    infAdProd: getDirectTxt(el, "infAdProd") || undefined,
+    vItem: getDirectTxt(el, "vItem") || undefined,
   };
 }
 
@@ -331,53 +332,102 @@ function firstChildByTag(parent: Element, tag: string): Element | null {
   return null;
 }
 
+function getDirectTxt(parent: Element, tag: string): string {
+  const child = firstChildByTag(parent, tag);
+  return child?.textContent?.trim() ?? "";
+}
+
 function parseIbsCbs(el: Element): IbsCbsItem {
   const result: IbsCbsItem = {
-    CST: getTxt(el, "CST") || undefined,
-    cClassTrib: getTxt(el, "cClassTrib") || undefined,
-    indDoacao: getTxt(el, "indDoacao") || undefined,
+    CST: getDirectTxt(el, "CST") || getTxt(el, "CST") || undefined,
+    cClassTrib: getDirectTxt(el, "cClassTrib") || getTxt(el, "cClassTrib") || undefined,
+    indDoacao: getDirectTxt(el, "indDoacao") || undefined,
   };
 
   const gIBSCBS = firstChildByTag(el, "gIBSCBS");
   if (gIBSCBS) {
-    result.vBC = getTxt(gIBSCBS, "vBC") || undefined;
-    // gIBSUF / gIBSMun podem trazer diferimento, devolução, redução etc.
-    // Para exibição capturamos alíquota e valor.
+    result.vBC = getDirectTxt(gIBSCBS, "vBC") || getTxt(gIBSCBS, "vBC") || undefined;
+
     const gIBSUF = firstChildByTag(gIBSCBS, "gIBSUF") || getEl(gIBSCBS, "gIBSUF");
     if (gIBSUF) {
-      result.pIBSUF = getTxt(gIBSUF, "pIBSUF") || getTxt(gIBSUF, "pAliqEfet") || undefined;
-      result.vIBSUF = getTxt(gIBSUF, "vIBSUF") || undefined;
+      const gRedUF = firstChildByTag(gIBSUF, "gRed") || getEl(gIBSUF, "gRed");
+      const gDifUF = firstChildByTag(gIBSUF, "gDif") || getEl(gIBSUF, "gDif");
+      const gDevTribUF = firstChildByTag(gIBSUF, "gDevTrib") || getEl(gIBSUF, "gDevTrib");
+      result.pIBSUF = getDirectTxt(gIBSUF, "pIBSUF") || undefined;
+      result.pIBSUFEfet = (gRedUF ? getDirectTxt(gRedUF, "pAliqEfet") : "") || getTxt(gIBSUF, "pAliqEfet") || undefined;
+      result.pRedAliqUF = (gRedUF ? getDirectTxt(gRedUF, "pRedAliq") : "") || undefined;
+      result.vDifUF = (gDifUF ? getDirectTxt(gDifUF, "vDif") : "") || undefined;
+      result.vDevTribUF = (gDevTribUF ? getDirectTxt(gDevTribUF, "vDevTrib") : "") || undefined;
+      result.vIBSUF = getDirectTxt(gIBSUF, "vIBSUF") || getTxt(gIBSUF, "vIBSUF") || undefined;
     }
+
     const gIBSMun = firstChildByTag(gIBSCBS, "gIBSMun") || getEl(gIBSCBS, "gIBSMun");
     if (gIBSMun) {
-      result.pIBSMun = getTxt(gIBSMun, "pIBSMun") || getTxt(gIBSMun, "pAliqEfet") || undefined;
-      result.vIBSMun = getTxt(gIBSMun, "vIBSMun") || undefined;
+      const gRedMun = firstChildByTag(gIBSMun, "gRed") || getEl(gIBSMun, "gRed");
+      const gDifMun = firstChildByTag(gIBSMun, "gDif") || getEl(gIBSMun, "gDif");
+      const gDevTribMun = firstChildByTag(gIBSMun, "gDevTrib") || getEl(gIBSMun, "gDevTrib");
+      result.pIBSMun = getDirectTxt(gIBSMun, "pIBSMun") || undefined;
+      result.pIBSMunEfet = (gRedMun ? getDirectTxt(gRedMun, "pAliqEfet") : "") || getTxt(gIBSMun, "pAliqEfet") || undefined;
+      result.pRedAliqMun = (gRedMun ? getDirectTxt(gRedMun, "pRedAliq") : "") || undefined;
+      result.vDifMun = (gDifMun ? getDirectTxt(gDifMun, "vDif") : "") || undefined;
+      result.vDevTribMun = (gDevTribMun ? getDirectTxt(gDevTribMun, "vDevTrib") : "") || undefined;
+      result.vIBSMun = getDirectTxt(gIBSMun, "vIBSMun") || getTxt(gIBSMun, "vIBSMun") || undefined;
     }
-    result.vIBS = getTxt(gIBSCBS, "vIBS") || undefined;
+
+    result.vIBS = getDirectTxt(gIBSCBS, "vIBS") || getDirectTxt(gIBSCBS, "vTotIBS") || undefined;
+
     const gCBS = firstChildByTag(gIBSCBS, "gCBS") || getEl(gIBSCBS, "gCBS");
     if (gCBS) {
-      result.pCBS = getTxt(gCBS, "pCBS") || getTxt(gCBS, "pAliqEfet") || undefined;
-      result.vCBS = getTxt(gCBS, "vCBS") || undefined;
+      const gRedCBS = firstChildByTag(gCBS, "gRed") || getEl(gCBS, "gRed");
+      const gDifCBS = firstChildByTag(gCBS, "gDif") || getEl(gCBS, "gDif");
+      const gDevTribCBS = firstChildByTag(gCBS, "gDevTrib") || getEl(gCBS, "gDevTrib");
+      result.pCBS = getDirectTxt(gCBS, "pCBS") || undefined;
+      result.pCBSEfet = (gRedCBS ? getDirectTxt(gRedCBS, "pAliqEfet") : "") || getTxt(gCBS, "pAliqEfet") || undefined;
+      result.pRedAliqCBS = (gRedCBS ? getDirectTxt(gRedCBS, "pRedAliq") : "") || undefined;
+      result.vDifCBS = (gDifCBS ? getDirectTxt(gDifCBS, "vDif") : "") || undefined;
+      result.vDevTribCBS = (gDevTribCBS ? getDirectTxt(gDevTribCBS, "vDevTrib") : "") || undefined;
+      result.vCBS = getDirectTxt(gCBS, "vCBS") || getTxt(gCBS, "vCBS") || undefined;
     }
+
     // Fallbacks caso o layout traga os valores sem os subgrupos
-    if (!result.vIBSUF) result.vIBSUF = getTxt(gIBSCBS, "vIBSUF") || undefined;
-    if (!result.vIBSMun) result.vIBSMun = getTxt(gIBSCBS, "vIBSMun") || undefined;
-    if (!result.vCBS) result.vCBS = getTxt(gIBSCBS, "vCBS") || undefined;
+    if (!result.vIBSUF) result.vIBSUF = getDirectTxt(gIBSCBS, "vIBSUF") || undefined;
+    if (!result.vIBSMun) result.vIBSMun = getDirectTxt(gIBSCBS, "vIBSMun") || undefined;
+    if (!result.vCBS) result.vCBS = getDirectTxt(gIBSCBS, "vCBS") || getDirectTxt(gIBSCBS, "vTotCBS") || undefined;
   }
 
-  const gMono = firstChildByTag(el, "gIBSCBSMono");
+  const gMono = firstChildByTag(el, "gIBSCBSMono") || (gIBSCBS ? firstChildByTag(gIBSCBS, "gIBSCBSMono") : null);
   if (gMono) {
     result.vTotIBSMonoItem =
-      getTxt(gMono, "vTotIBSMonoItem") || getTxt(gMono, "vIBSMono") || getTxt(gMono, "vIBSMonoRet") || undefined;
+      getTxt(gMono, "vTotIBSMonoItem") ||
+      getTxt(gMono, "vIBSMono") ||
+      getTxt(gMono, "vIBSMonoReten") ||
+      getTxt(gMono, "vIBSMonoRet") ||
+      undefined;
     result.vTotCBSMonoItem =
-      getTxt(gMono, "vTotCBSMonoItem") || getTxt(gMono, "vCBSMono") || getTxt(gMono, "vCBSMonoRet") || undefined;
-    if (!result.vBC) result.vBC = getTxt(gMono, "qBCMono") || getTxt(gMono, "qBCMonoRet") || undefined;
+      getTxt(gMono, "vTotCBSMonoItem") ||
+      getTxt(gMono, "vCBSMono") ||
+      getTxt(gMono, "vCBSMonoReten") ||
+      getTxt(gMono, "vCBSMonoRet") ||
+      undefined;
+    if (!result.vBC) {
+      result.vBC =
+        getTxt(gMono, "qBCMono") ||
+        getTxt(gMono, "qBCMonoReten") ||
+        getTxt(gMono, "qBCMonoRet") ||
+        undefined;
+    }
   }
 
   const gTransf = firstChildByTag(el, "gTransfCred");
   if (gTransf) {
     if (!result.vIBS) result.vIBS = getTxt(gTransf, "vIBS") || undefined;
     if (!result.vCBS) result.vCBS = getTxt(gTransf, "vCBS") || undefined;
+  }
+
+  const gEstorno = firstChildByTag(el, "gEstornoCred") || (gIBSCBS ? firstChildByTag(gIBSCBS, "gEstornoCred") : null);
+  if (gEstorno) {
+    result.vIBSEstCred = getTxt(gEstorno, "vIBSEstCred") || undefined;
+    result.vCBSEstCred = getTxt(gEstorno, "vCBSEstCred") || undefined;
   }
 
   return result;
@@ -442,6 +492,8 @@ function parseTotal(el: Element): Total {
 function parseIbsCbsTot(el: Element): IbsCbsTot {
   const gIBSEl = firstChildByTag(el, "gIBS") || getEl(el, "gIBS");
   const gCBSEl = firstChildByTag(el, "gCBS") || getEl(el, "gCBS");
+  const gMonoEl = firstChildByTag(el, "gMono") || getEl(el, "gMono");
+  const gEstornoEl = firstChildByTag(el, "gEstornoCred") || getEl(el, "gEstornoCred");
 
   let gIBS: IbsCbsTot["gIBS"];
   if (gIBSEl) {
@@ -465,9 +517,9 @@ function parseIbsCbsTot(el: Element): IbsCbsTot {
             vIBSMun: getTxt(gIBSMunTot, "vIBSMun") || undefined,
           }
         : undefined,
-      vIBS: getTxt(gIBSEl, "vIBS") || undefined,
-      vCredPres: getTxt(gIBSEl, "vCredPres") || undefined,
-      vCredPresCondSus: getTxt(gIBSEl, "vCredPresCondSus") || undefined,
+      vIBS: getDirectTxt(gIBSEl, "vIBS") || getTxt(gIBSEl, "vIBS") || undefined,
+      vCredPres: getDirectTxt(gIBSEl, "vCredPres") || getTxt(gIBSEl, "vCredPres") || undefined,
+      vCredPresCondSus: getDirectTxt(gIBSEl, "vCredPresCondSus") || getTxt(gIBSEl, "vCredPresCondSus") || undefined,
     };
   }
 
@@ -482,10 +534,32 @@ function parseIbsCbsTot(el: Element): IbsCbsTot {
     };
   }
 
+  let gMono: IbsCbsTot["gMono"];
+  if (gMonoEl) {
+    gMono = {
+      vIBSMono: getTxt(gMonoEl, "vIBSMono") || undefined,
+      vCBSMono: getTxt(gMonoEl, "vCBSMono") || undefined,
+      vIBSMonoReten: getTxt(gMonoEl, "vIBSMonoReten") || undefined,
+      vCBSMonoReten: getTxt(gMonoEl, "vCBSMonoReten") || undefined,
+      vIBSMonoRet: getTxt(gMonoEl, "vIBSMonoRet") || undefined,
+      vCBSMonoRet: getTxt(gMonoEl, "vCBSMonoRet") || undefined,
+    };
+  }
+
+  let gEstornoCred: IbsCbsTot["gEstornoCred"];
+  if (gEstornoEl) {
+    gEstornoCred = {
+      vIBSEstCred: getTxt(gEstornoEl, "vIBSEstCred") || undefined,
+      vCBSEstCred: getTxt(gEstornoEl, "vCBSEstCred") || undefined,
+    };
+  }
+
   return {
-    vBCIBSCBS: getTxt(el, "vBCIBSCBS") || undefined,
+    vBCIBSCBS: getDirectTxt(el, "vBCIBSCBS") || getTxt(el, "vBCIBSCBS") || undefined,
     gIBS,
     gCBS,
+    gMono,
+    gEstornoCred,
   };
 }
 
@@ -764,8 +838,9 @@ function parseVPrest(el: Element): VPrest {
 }
 
 function parseImpCte(el: Element): ImpCte {
-  const icmsEl = getEl(el, "ICMS");
+  const icmsEl = firstChildByTag(el, "ICMS") || getEl(el, "ICMS");
   const variant = icmsEl?.children[0];
+  const ibsCbsEl = firstChildByTag(el, "IBSCBS") || getEl(el, "IBSCBS");
 
   const icms: IcmsCte = variant ? {
     CST: getTxt(variant, "CST"),
@@ -777,7 +852,9 @@ function parseImpCte(el: Element): ImpCte {
 
   return {
     ICMS: icms,
-    vTotTrib: getTxt(el, "vTotTrib") || undefined,
+    vTotTrib: getDirectTxt(el, "vTotTrib") || getTxt(el, "vTotTrib") || undefined,
+    IBSCBS: ibsCbsEl ? parseIbsCbs(ibsCbsEl) : undefined,
+    vTotDFe: getDirectTxt(el, "vTotDFe") || getTxt(el, "vTotDFe") || undefined,
   };
 }
 
@@ -1050,14 +1127,23 @@ function parseSpedNfse(doc: Document): SpedCompNfse {
 }
 
 function parseSpedInfNfse(el: Element) {
-  const emitEl = requireEl(el, "emit", "infNFSe");
-  const valoresEl = requireEl(el, "valores", "infNFSe");
-  const dpsEl = getEl(el, "DPS");
+  const emitEl = firstChildByTag(el, "emit") || requireEl(el, "emit", "infNFSe");
+  const valoresEl = firstChildByTag(el, "valores") || requireEl(el, "valores", "infNFSe");
+  const ibsCbsEl = firstChildByTag(el, "IBSCBS");
+  const dpsEl = firstChildByTag(el, "DPS") || getEl(el, "DPS");
 
   let dps: import("@/types/nfse").SpedDps | undefined;
   if (dpsEl) {
     dps = { infDPS: parseSpedInfDps(requireEl(dpsEl, "infDPS", "DPS")) };
   }
+
+  const parsedIbsCbs = ibsCbsEl ? parseSpedIbsCbsNfse(ibsCbsEl) : undefined;
+  const directVTotNF = getDirectTxt(el, "vTotNF") || undefined;
+  const ibsCbs = parsedIbsCbs
+    ? { ...parsedIbsCbs, vTotNF: parsedIbsCbs.vTotNF ?? directVTotNF }
+    : directVTotNF
+      ? { vTotNF: directVTotNF }
+      : undefined;
 
   return {
     id: el.getAttribute("Id") || "",
@@ -1077,9 +1163,78 @@ function parseSpedInfNfse(el: Element) {
     nDFSe: getTxt(el, "nDFSe") || "",
     emit: parseSpedEmit(emitEl),
     valores: {
+      vBC: getDirectTxt(valoresEl, "vBC") || undefined,
+      pAliqAplic: getDirectTxt(valoresEl, "pAliqAplic") || undefined,
+      vISSQN: getDirectTxt(valoresEl, "vISSQN") || undefined,
+      vTotalRet: getDirectTxt(valoresEl, "vTotalRet") || undefined,
       vLiq: getTxt(valoresEl, "vLiq"),
     },
+    IBSCBS: ibsCbs,
     dps,
+  };
+}
+
+function parseSpedIbsCbsNfse(el: Element): SpedIbsCbsNfse {
+  const valoresEl = firstChildByTag(el, "valores");
+  const ufEl = valoresEl ? firstChildByTag(valoresEl, "uf") || firstChildByTag(valoresEl, "gUF") || getEl(valoresEl, "gUF") : null;
+  const munEl = valoresEl ? firstChildByTag(valoresEl, "mun") || firstChildByTag(valoresEl, "gMun") || getEl(valoresEl, "gMun") : null;
+  const fedEl = valoresEl ? firstChildByTag(valoresEl, "fed") || firstChildByTag(valoresEl, "gFed") || getEl(valoresEl, "gFed") : null;
+
+  const totCibsEl = firstChildByTag(el, "totCIBS") || getEl(el, "totCIBS");
+  const gIbsEl = totCibsEl ? firstChildByTag(totCibsEl, "gIBS") || getEl(totCibsEl, "gIBS") : null;
+  const gIbsUfTotEl = gIbsEl ? firstChildByTag(gIbsEl, "gIBSUFTot") || firstChildByTag(gIbsEl, "gIBSUF") || getEl(gIbsEl, "gIBSUFTot") : null;
+  const gIbsMunTotEl = gIbsEl ? firstChildByTag(gIbsEl, "gIBSMunTot") || firstChildByTag(gIbsEl, "gIBSMun") || getEl(gIbsEl, "gIBSMunTot") : null;
+  const gIbsCredPresEl = gIbsEl ? firstChildByTag(gIbsEl, "gIBSCredPres") || getEl(gIbsEl, "gIBSCredPres") : null;
+
+  const gCbsEl = totCibsEl ? firstChildByTag(totCibsEl, "gCBS") || getEl(totCibsEl, "gCBS") : null;
+  const gCbsCredPresEl = gCbsEl ? firstChildByTag(gCbsEl, "gCBSCredPres") || getEl(gCbsEl, "gCBSCredPres") : null;
+
+  return {
+    cLocalidadeIncid: getDirectTxt(el, "cLocalidadeIncid") || undefined,
+    xLocalidadeIncid: getDirectTxt(el, "xLocalidadeIncid") || undefined,
+    pRedutor: getDirectTxt(el, "pRedutor") || undefined,
+    vBC: (valoresEl ? getDirectTxt(valoresEl, "vBC") : "") || getTxt(el, "vBC") || undefined,
+    pIBSUF: (ufEl ? getDirectTxt(ufEl, "pIBSUF") : "") || getTxt(el, "pIBSUF") || undefined,
+    pIBSUFEfet: (ufEl ? getDirectTxt(ufEl, "pAliqEfetUF") || getDirectTxt(ufEl, "pAliqEfet") : "") || undefined,
+    pRedAliqUF: (ufEl ? getDirectTxt(ufEl, "pRedAliqUF") || getDirectTxt(ufEl, "pRedAliq") : "") || undefined,
+    pIBSMun: (munEl ? getDirectTxt(munEl, "pIBSMun") : "") || getTxt(el, "pIBSMun") || undefined,
+    pIBSMunEfet: (munEl ? getDirectTxt(munEl, "pAliqEfetMun") || getDirectTxt(munEl, "pAliqEfet") : "") || undefined,
+    pRedAliqMun: (munEl ? getDirectTxt(munEl, "pRedAliqMun") || getDirectTxt(munEl, "pRedAliq") : "") || undefined,
+    pCBS: (fedEl ? getDirectTxt(fedEl, "pCBS") : "") || getTxt(el, "pCBS") || undefined,
+    pCBSEfet: (fedEl ? getDirectTxt(fedEl, "pAliqEfetCBS") || getDirectTxt(fedEl, "pAliqEfet") : "") || undefined,
+    pRedAliqCBS: (fedEl ? getDirectTxt(fedEl, "pRedAliqCBS") || getDirectTxt(fedEl, "pRedAliq") : "") || undefined,
+    vTotNF: (totCibsEl ? getDirectTxt(totCibsEl, "vTotNF") : "") || getDirectTxt(el, "vTotNF") || undefined,
+    vIBSTot: (gIbsEl ? getDirectTxt(gIbsEl, "vIBSTot") || getDirectTxt(gIbsEl, "vIBS") : "") || undefined,
+    vIBSUF: (gIbsUfTotEl ? getDirectTxt(gIbsUfTotEl, "vIBSUF") : "") || undefined,
+    vDifUF: (gIbsUfTotEl ? getDirectTxt(gIbsUfTotEl, "vDifUF") || getDirectTxt(gIbsUfTotEl, "vDif") : "") || undefined,
+    vIBSMun: (gIbsMunTotEl ? getDirectTxt(gIbsMunTotEl, "vIBSMun") : "") || undefined,
+    vDifMun: (gIbsMunTotEl ? getDirectTxt(gIbsMunTotEl, "vDifMun") || getDirectTxt(gIbsMunTotEl, "vDif") : "") || undefined,
+    vCredPresIBS:
+      (gIbsCredPresEl ? getDirectTxt(gIbsCredPresEl, "vCredPresIBS") || getDirectTxt(gIbsCredPresEl, "vCredPres") : "") ||
+      (gIbsEl ? getDirectTxt(gIbsEl, "vCredPres") : "") ||
+      undefined,
+    vCBS: (gCbsEl ? getDirectTxt(gCbsEl, "vCBS") : "") || undefined,
+    vDifCBS: (gCbsEl ? getDirectTxt(gCbsEl, "vDifCBS") || getDirectTxt(gCbsEl, "vDif") : "") || undefined,
+    vCredPresCBS:
+      (gCbsCredPresEl ? getDirectTxt(gCbsCredPresEl, "vCredPresCBS") || getDirectTxt(gCbsCredPresEl, "vCredPres") : "") ||
+      (gCbsEl ? getDirectTxt(gCbsEl, "vCredPres") : "") ||
+      undefined,
+  };
+}
+
+function parseSpedIbsCbsDps(el: Element): SpedIbsCbsDps {
+  const valoresEl = firstChildByTag(el, "valores");
+  const tribEl = valoresEl ? firstChildByTag(valoresEl, "trib") || getEl(valoresEl, "trib") : null;
+  const gIbsCbsEl = tribEl ? firstChildByTag(tribEl, "gIBSCBS") || getEl(tribEl, "gIBSCBS") : getEl(el, "gIBSCBS");
+
+  return {
+    finNFSe: getDirectTxt(el, "finNFSe") || undefined,
+    indFinal: getDirectTxt(el, "indFinal") || undefined,
+    cIndOp: getDirectTxt(el, "cIndOp") || undefined,
+    tpOper: getDirectTxt(el, "tpOper") || undefined,
+    indDest: getDirectTxt(el, "indDest") || undefined,
+    CST: (gIbsCbsEl ? getDirectTxt(gIbsCbsEl, "CST") : "") || getDirectTxt(el, "CST") || undefined,
+    cClassTrib: (gIbsCbsEl ? getDirectTxt(gIbsCbsEl, "cClassTrib") : "") || getDirectTxt(el, "cClassTrib") || undefined,
   };
 }
 
@@ -1103,10 +1258,11 @@ function parseSpedEmit(el: Element) {
 }
 
 function parseSpedInfDps(el: Element) {
-  const prestEl = requireEl(el, "prest", "infDPS");
-  const tomaEl = requireEl(el, "toma", "infDPS");
-  const servEl = requireEl(el, "serv", "infDPS");
-  const valoresDpsEl = requireEl(el, "valores", "infDPS");
+  const prestEl = firstChildByTag(el, "prest") || requireEl(el, "prest", "infDPS");
+  const tomaEl = firstChildByTag(el, "toma") || requireEl(el, "toma", "infDPS");
+  const servEl = firstChildByTag(el, "serv") || requireEl(el, "serv", "infDPS");
+  const valoresDpsEl = firstChildByTag(el, "valores") || requireEl(el, "valores", "infDPS");
+  const ibsCbsEl = firstChildByTag(el, "IBSCBS");
 
   return {
     id: el.getAttribute("Id") || "",
@@ -1122,6 +1278,7 @@ function parseSpedInfDps(el: Element) {
     toma: parseSpedTomador(tomaEl),
     serv: parseSpedServico(servEl),
     valores: parseSpedValoresDps(valoresDpsEl),
+    IBSCBS: ibsCbsEl ? parseSpedIbsCbsDps(ibsCbsEl) : undefined,
   };
 }
 

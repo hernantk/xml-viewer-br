@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
-import type { Cte } from "@/types/cte";
+import type { Cte, ImpCte } from "@/types/cte";
+import { useDocumentStore } from "@/store/documentStore";
 import {
   formatCNPJorCPF,
   formatCurrency,
+  formatPercentage,
   formatQuantity,
   formatDate,
   formatDateTime,
@@ -148,11 +150,80 @@ function PartyBlock({
   );
 }
 
+function toFiniteNumber(value?: string): number {
+  const n = parseFloat(value || "");
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function CteIbsCbsBlock({ imp }: { imp: ImpCte }) {
+  const ibs = imp.IBSCBS;
+  if (!ibs && !imp.vTotDFe) return null;
+
+  const rateUF = ibs?.pIBSUFEfet || ibs?.pIBSUF;
+  const rateMun = ibs?.pIBSMunEfet || ibs?.pIBSMun;
+  const rateCBS = ibs?.pCBSEfet || ibs?.pCBS;
+  const totalIBS =
+    ibs?.vIBS ??
+    (ibs?.vIBSUF !== undefined || ibs?.vIBSMun !== undefined
+      ? String(toFiniteNumber(ibs.vIBSUF) + toFiniteNumber(ibs.vIBSMun))
+      : undefined);
+
+  const hasEstorno = toFiniteNumber(ibs?.vIBSEstCred) > 0 || toFiniteNumber(ibs?.vCBSEstCred) > 0;
+  const totalDif = toFiniteNumber(ibs?.vDifUF) + toFiniteNumber(ibs?.vDifMun) + toFiniteNumber(ibs?.vDifCBS);
+  const totalDevTrib =
+    toFiniteNumber(ibs?.vDevTribUF) + toFiniteNumber(ibs?.vDevTribMun) + toFiniteNumber(ibs?.vDevTribCBS);
+  const hasAdjustments = hasEstorno || totalDif > 0 || totalDevTrib > 0;
+
+  const formatRateAndValue = (rate?: string, effective?: string, value?: string) => {
+    const parts: string[] = [];
+    if (rate) parts.push(`${formatPercentage(rate)}${effective ? " efet." : ""}`);
+    if (value) parts.push(formatCurrency(value));
+    return parts.join(" · ");
+  };
+
+  return (
+    <div data-dacte-ibscbs>
+      <SectionTitle>IBS / CBS – Reforma Tributária</SectionTitle>
+      <div className="grid grid-cols-4">
+        <Field label="CST IBS / CBS" value={ibs?.CST || ""} />
+        <Field label="Classificação Tributária" value={ibs?.cClassTrib || ""} />
+        <FieldRight label="Base de Cálc. IBS / CBS" value={ibs?.vBC ? formatCurrency(ibs.vBC) : ""} />
+        <FieldRight
+          label="Valor Total do DF-e"
+          value={imp.vTotDFe ? formatCurrency(imp.vTotDFe) : ""}
+          className="font-bold"
+        />
+      </div>
+      <div className="grid grid-cols-4">
+        <FieldRight label="IBS UF" value={formatRateAndValue(rateUF, ibs?.pIBSUFEfet, ibs?.vIBSUF)} />
+        <FieldRight label="IBS Município" value={formatRateAndValue(rateMun, ibs?.pIBSMunEfet, ibs?.vIBSMun)} />
+        <FieldRight label="Total IBS" value={totalIBS ? formatCurrency(totalIBS) : ""} />
+        <FieldRight label="CBS" value={formatRateAndValue(rateCBS, ibs?.pCBSEfet, ibs?.vCBS)} />
+      </div>
+      {hasAdjustments && (
+        <div className="grid grid-cols-4">
+          <FieldRight
+            label="Estorno Créd. IBS"
+            value={toFiniteNumber(ibs?.vIBSEstCred) > 0 ? formatCurrency(ibs!.vIBSEstCred!) : ""}
+          />
+          <FieldRight
+            label="Estorno Créd. CBS"
+            value={toFiniteNumber(ibs?.vCBSEstCred) > 0 ? formatCurrency(ibs!.vCBSEstCred!) : ""}
+          />
+          <FieldRight label="Diferimento IBS/CBS" value={totalDif > 0 ? formatCurrency(totalDif) : ""} />
+          <FieldRight label="Devolução Tributos" value={totalDevTrib > 0 ? formatCurrency(totalDevTrib) : ""} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DACTeViewer({ cte }: Props) {
   const { infCte, protCTe } = cte;
   const { ide, emit, rem, exped, receb, dest, vPrest, imp, infCTeNorm, infAdic } =
     infCte;
   const accessKey = protCTe?.infProt.chCTe || infCte.id.replace("CTe", "");
+  const showIbsCbs = useDocumentStore((s) => s.showIbsCbs);
 
   const measureRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -381,6 +452,9 @@ export function DACTeViewer({ cte }: Props) {
     </div>
   );
 
+  const hasIbsCbsData = Boolean(imp.IBSCBS || imp.vTotDFe);
+  const ibsCbsBlock = showIbsCbs && hasIbsCbsData ? <CteIbsCbsBlock imp={imp} /> : null;
+
   const contentBlocks: ContentBlock[] = [
     { key: "receipt", node: receiptBlock },
     { key: "separator", node: separatorBlock },
@@ -391,6 +465,7 @@ export function DACTeViewer({ cte }: Props) {
     { key: "receb", node: <PartyBlock title="Recebedor" party={receb} /> },
     { key: "values", node: valuesBlock },
     { key: "taxes", node: taxesBlock },
+    ...(ibsCbsBlock ? [{ key: "ibscbs", node: ibsCbsBlock }] : []),
     ...(cargoBlock ? [{ key: "cargo", node: cargoBlock }] : []),
     ...(docsBlock ? [{ key: "docs", node: docsBlock }] : []),
     { key: "additional", node: additionalBlock },
@@ -411,7 +486,7 @@ export function DACTeViewer({ cte }: Props) {
     const nextChunks = chunkBlockKeys(blockKeys, heights, pageContentHeight);
     setPageChunks((prev) => (arePageChunksEqual(prev, nextChunks) ? prev : nextChunks));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockKeySignature, cte]);
+  }, [blockKeySignature, cte, showIbsCbs]);
 
   useLayoutEffect(() => {
     recalculate();

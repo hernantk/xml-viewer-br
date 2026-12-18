@@ -133,6 +133,7 @@ fn parse_det(el: &roxmltree::Node) -> Det {
         prod: parse_prod(&prod_el),
         imposto: parse_imposto(&imposto_el),
         inf_ad_prod: get_text_opt(el, "infAdProd"),
+        v_item: get_text_opt(el, "vItem"),
     }
 }
 
@@ -234,7 +235,9 @@ fn parse_imposto(el: &roxmltree::Node) -> Imposto {
         ibscbs: ibscbs_el.map(|b| parse_ibscbs(&b)),
         is: is_el.map(|i| IsItem {
             cst: get_text_opt(&i, "CST").or_else(|| get_text_opt(&i, "CSTIS")),
+            c_class_trib: get_text_opt(&i, "cClassTrib").or_else(|| get_text_opt(&i, "cClassTribIS")),
             v_bc: get_text_opt(&i, "vBC").or_else(|| get_text_opt(&i, "vBCIS")),
+            p_is: get_text_opt(&i, "pIS"),
             v_is: get_text_opt(&i, "vIS"),
         }),
     }
@@ -248,40 +251,112 @@ fn descendant_text(node: &roxmltree::Node, name: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn parse_ibscbs(el: &roxmltree::Node) -> IbsCbsItem {
+pub(crate) fn parse_ibscbs(el: &roxmltree::Node) -> IbsCbsItem {
     let g_ibscbs = find_child(el, "gIBSCBS");
-    let (p_ibsuf, v_ibsuf, p_ibsmun, v_ibsmun, v_ibs, p_cbs, v_cbs, v_bc) = match g_ibscbs {
-        Some(g) => {
-            let g_ibsuf = find_child(&g, "gIBSUF");
-            let g_ibsmun = find_child(&g, "gIBSMun");
-            let g_cbs = find_child(&g, "gCBS");
-            (
-                g_ibsuf.as_ref().and_then(|n| get_text_opt(n, "pIBSUF")),
-                g_ibsuf.as_ref().and_then(|n| get_text_opt(n, "vIBSUF")),
-                g_ibsmun.as_ref().and_then(|n| get_text_opt(n, "pIBSMun")),
-                g_ibsmun.as_ref().and_then(|n| get_text_opt(n, "vIBSMun")),
-                get_text_opt(&g, "vIBS"),
-                g_cbs.as_ref().and_then(|n| get_text_opt(n, "pCBS")),
-                g_cbs.as_ref().and_then(|n| get_text_opt(n, "vCBS")),
-                get_text_opt(&g, "vBC"),
-            )
-        }
-        None => (None, None, None, None, None, None, None, None),
-    };
-    // Fallback para monofásico / transferência via busca descendente
-    let v_ibs = v_ibs.or_else(|| descendant_text(el, "vIBS"));
-    let v_cbs = v_cbs.or_else(|| descendant_text(el, "vCBS"));
+    let g_ibsuf = g_ibscbs.as_ref().and_then(|g| find_child(g, "gIBSUF"));
+    let g_ibsmun = g_ibscbs.as_ref().and_then(|g| find_child(g, "gIBSMun"));
+    let g_cbs = g_ibscbs.as_ref().and_then(|g| find_child(g, "gCBS"));
+
+    let g_red_uf = g_ibsuf.as_ref().and_then(|n| find_child(n, "gRed"));
+    let g_dif_uf = g_ibsuf.as_ref().and_then(|n| find_child(n, "gDif"));
+    let g_dev_uf = g_ibsuf.as_ref().and_then(|n| find_child(n, "gDevTrib"));
+
+    let g_red_mun = g_ibsmun.as_ref().and_then(|n| find_child(n, "gRed"));
+    let g_dif_mun = g_ibsmun.as_ref().and_then(|n| find_child(n, "gDif"));
+    let g_dev_mun = g_ibsmun.as_ref().and_then(|n| find_child(n, "gDevTrib"));
+
+    let g_red_cbs = g_cbs.as_ref().and_then(|n| find_child(n, "gRed"));
+    let g_dif_cbs = g_cbs.as_ref().and_then(|n| find_child(n, "gDif"));
+    let g_dev_cbs = g_cbs.as_ref().and_then(|n| find_child(n, "gDevTrib"));
+
+    let g_mono = find_child(el, "gIBSCBSMono")
+        .or_else(|| g_ibscbs.as_ref().and_then(|g| find_child(g, "gIBSCBSMono")));
+    let g_transf = find_child(el, "gTransfCred");
+    let g_estorno = find_child(el, "gEstornoCred")
+        .or_else(|| g_ibscbs.as_ref().and_then(|g| find_child(g, "gEstornoCred")));
+
+    let v_bc = g_ibscbs
+        .as_ref()
+        .and_then(|g| get_text_opt(g, "vBC"))
+        .or_else(|| {
+            g_mono.as_ref().and_then(|m| {
+                descendant_text(m, "qBCMono")
+                    .or_else(|| descendant_text(m, "qBCMonoReten"))
+                    .or_else(|| descendant_text(m, "qBCMonoRet"))
+            })
+        })
+        .or_else(|| descendant_text(el, "vBC"));
+
+    let v_ibs = g_ibscbs
+        .as_ref()
+        .and_then(|g| get_text_opt(g, "vIBS").or_else(|| get_text_opt(g, "vTotIBS")))
+        .or_else(|| g_transf.as_ref().and_then(|t| get_text_opt(t, "vIBS")))
+        .or_else(|| descendant_text(el, "vIBS"));
+
+    let v_cbs = g_cbs
+        .as_ref()
+        .and_then(|n| get_text_opt(n, "vCBS"))
+        .or_else(|| {
+            g_ibscbs
+                .as_ref()
+                .and_then(|g| get_text_opt(g, "vCBS").or_else(|| get_text_opt(g, "vTotCBS")))
+        })
+        .or_else(|| g_transf.as_ref().and_then(|t| get_text_opt(t, "vCBS")))
+        .or_else(|| descendant_text(el, "vCBS"));
+
     IbsCbsItem {
         cst: get_text_opt(el, "CST"),
         c_class_trib: get_text_opt(el, "cClassTrib"),
-        v_bc: v_bc.or_else(|| descendant_text(el, "vBC")),
-        p_ibsuf,
-        v_ibsuf: v_ibsuf.or_else(|| descendant_text(el, "vIBSUF")),
-        p_ibsmun,
-        v_ibsmun: v_ibsmun.or_else(|| descendant_text(el, "vIBSMun")),
+        ind_doacao: get_text_opt(el, "indDoacao"),
+        v_bc,
+        p_ibsuf: g_ibsuf.as_ref().and_then(|n| get_text_opt(n, "pIBSUF")),
+        p_ibsuf_efet: g_red_uf
+            .as_ref()
+            .and_then(|n| get_text_opt(n, "pAliqEfet"))
+            .or_else(|| g_ibsuf.as_ref().and_then(|n| descendant_text(n, "pAliqEfet"))),
+        p_red_aliq_uf: g_red_uf.as_ref().and_then(|n| get_text_opt(n, "pRedAliq")),
+        v_dif_uf: g_dif_uf.as_ref().and_then(|n| get_text_opt(n, "vDif")),
+        v_dev_trib_uf: g_dev_uf.as_ref().and_then(|n| get_text_opt(n, "vDevTrib")),
+        v_ibsuf: g_ibsuf
+            .as_ref()
+            .and_then(|n| get_text_opt(n, "vIBSUF"))
+            .or_else(|| descendant_text(el, "vIBSUF")),
+        p_ibsmun: g_ibsmun.as_ref().and_then(|n| get_text_opt(n, "pIBSMun")),
+        p_ibsmun_efet: g_red_mun
+            .as_ref()
+            .and_then(|n| get_text_opt(n, "pAliqEfet"))
+            .or_else(|| g_ibsmun.as_ref().and_then(|n| descendant_text(n, "pAliqEfet"))),
+        p_red_aliq_mun: g_red_mun.as_ref().and_then(|n| get_text_opt(n, "pRedAliq")),
+        v_dif_mun: g_dif_mun.as_ref().and_then(|n| get_text_opt(n, "vDif")),
+        v_dev_trib_mun: g_dev_mun.as_ref().and_then(|n| get_text_opt(n, "vDevTrib")),
+        v_ibsmun: g_ibsmun
+            .as_ref()
+            .and_then(|n| get_text_opt(n, "vIBSMun"))
+            .or_else(|| descendant_text(el, "vIBSMun")),
         v_ibs,
-        p_cbs,
+        p_cbs: g_cbs.as_ref().and_then(|n| get_text_opt(n, "pCBS")),
+        p_cbs_efet: g_red_cbs
+            .as_ref()
+            .and_then(|n| get_text_opt(n, "pAliqEfet"))
+            .or_else(|| g_cbs.as_ref().and_then(|n| descendant_text(n, "pAliqEfet"))),
+        p_red_aliq_cbs: g_red_cbs.as_ref().and_then(|n| get_text_opt(n, "pRedAliq")),
+        v_dif_cbs: g_dif_cbs.as_ref().and_then(|n| get_text_opt(n, "vDif")),
+        v_dev_trib_cbs: g_dev_cbs.as_ref().and_then(|n| get_text_opt(n, "vDevTrib")),
         v_cbs,
+        v_tot_ibs_mono_item: g_mono.as_ref().and_then(|m| {
+            descendant_text(m, "vTotIBSMonoItem")
+                .or_else(|| descendant_text(m, "vIBSMono"))
+                .or_else(|| descendant_text(m, "vIBSMonoReten"))
+                .or_else(|| descendant_text(m, "vIBSMonoRet"))
+        }),
+        v_tot_cbs_mono_item: g_mono.as_ref().and_then(|m| {
+            descendant_text(m, "vTotCBSMonoItem")
+                .or_else(|| descendant_text(m, "vCBSMono"))
+                .or_else(|| descendant_text(m, "vCBSMonoReten"))
+                .or_else(|| descendant_text(m, "vCBSMonoRet"))
+        }),
+        v_ibs_est_cred: g_estorno.as_ref().and_then(|e| get_text_opt(e, "vIBSEstCred")),
+        v_cbs_est_cred: g_estorno.as_ref().and_then(|e| get_text_opt(e, "vCBSEstCred")),
     }
 }
 
@@ -315,6 +390,8 @@ fn parse_total(el: &roxmltree::Node) -> Total {
         ibscbs_tot: ibscbs_tot_el.map(|t| {
             let g_ibs = find_child(&t, "gIBS");
             let g_cbs = find_child(&t, "gCBS");
+            let g_mono = find_child(&t, "gMono");
+            let g_estorno = find_child(&t, "gEstornoCred");
             IbsCbsTot {
                 v_bcibscbs: get_text_opt(&t, "vBCIBSCBS"),
                 g_ibs: g_ibs.map(|g| {
@@ -335,12 +412,28 @@ fn parse_total(el: &roxmltree::Node) -> Total {
                             v_ibsmun: get_text_opt(&m, "vIBSMun"),
                         }),
                         v_ibs: get_text_opt(&g, "vIBS"),
+                        v_cred_pres: get_text_opt(&g, "vCredPres"),
+                        v_cred_pres_cond_sus: get_text_opt(&g, "vCredPresCondSus"),
                     }
                 }),
                 g_cbs: g_cbs.map(|g| GCbsTot {
                     v_dif: get_text_opt(&g, "vDif"),
                     v_dev_trib: get_text_opt(&g, "vDevTrib"),
                     v_cbs: get_text_opt(&g, "vCBS"),
+                    v_cred_pres: get_text_opt(&g, "vCredPres"),
+                    v_cred_pres_cond_sus: get_text_opt(&g, "vCredPresCondSus"),
+                }),
+                g_mono: g_mono.map(|m| GMonoTot {
+                    v_ibs_mono: get_text_opt(&m, "vIBSMono"),
+                    v_cbs_mono: get_text_opt(&m, "vCBSMono"),
+                    v_ibs_mono_reten: get_text_opt(&m, "vIBSMonoReten"),
+                    v_cbs_mono_reten: get_text_opt(&m, "vCBSMonoReten"),
+                    v_ibs_mono_ret: get_text_opt(&m, "vIBSMonoRet"),
+                    v_cbs_mono_ret: get_text_opt(&m, "vCBSMonoRet"),
+                }),
+                g_estorno_cred: g_estorno.map(|e| GEstornoCredTot {
+                    v_ibs_est_cred: get_text_opt(&e, "vIBSEstCred"),
+                    v_cbs_est_cred: get_text_opt(&e, "vCBSEstCred"),
                 }),
             }
         }),

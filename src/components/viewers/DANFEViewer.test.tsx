@@ -2,8 +2,17 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ICMSTot } from "@/types/nfe";
-import { chunkProducts, IcmsTaxCalculation, ProductDescription, TransportVolumesRow } from "./DANFEViewer";
+import type { ICMSTot, Total } from "@/types/nfe";
+import {
+  chunkProducts,
+  IbsCbsTaxSummary,
+  IcmsTaxCalculation,
+  ProductDescription,
+  ProductIbsCbsSummary,
+  TransportVolumesRow,
+} from "./DANFEViewer";
+import { CteIbsCbsBlock } from "./DACTeViewer";
+import { SpedIbsCbsBlock } from "./SpedNFSeViewer";
 
 const totalFromNf37900: ICMSTot = {
   vBC: "32004.75",
@@ -148,5 +157,117 @@ describe("chunkProducts", () => {
       [0, 1, 2, 3],
       [4, 5],
     ]);
+  });
+});
+
+describe("IBS / CBS layouts (NT 2026.010, NT 2025.001 e NT 008)", () => {
+  it("exibe totais de IBS/CBS/IS, monofásico e estorno de crédito no DANFE", () => {
+    const total: Total = {
+      ICMSTot: totalFromNf37900,
+      IBSCBSTot: {
+        vBCIBSCBS: "1000.00",
+        gIBS: {
+          gIBSUF: { vIBSUF: "10.00" },
+          gIBSMun: { vIBSMun: "5.00" },
+          vIBS: "15.00",
+        },
+        gCBS: { vCBS: "90.00" },
+        gMono: { vIBSMono: "4.00", vCBSMono: "2.00" },
+        gEstornoCred: { vIBSEstCred: "1.50", vCBSEstCred: "0.50" },
+      },
+      ISTot: { vIS: "3.00" },
+      vNFTot: "1108.00",
+    };
+
+    const html = renderToStaticMarkup(<IbsCbsTaxSummary total={total} det={[]} />);
+    expect(html).toContain("Total do IBS / CBS / IS");
+    expect(html).toContain("1.000,00");
+    expect(html).toContain("15,00");
+    expect(html).toContain("90,00");
+    expect(html).toContain("3,00");
+    expect(html).toContain("1.108,00");
+    expect(html).toContain("IBS Monofásico");
+    expect(html).toContain("Estorno Créd. IBS");
+  });
+
+  it("prioriza alíquota efetiva (pAliqEfet) no detalhamento do item conforme NT 2026.010", () => {
+    const html = renderToStaticMarkup(
+      <ProductIbsCbsSummary
+        ibscbs={{
+          CST: "200",
+          cClassTrib: "200003",
+          vBC: "500.00",
+          pIBSUF: "10.00",
+          pIBSUFEfet: "4.00",
+          vIBSUF: "20.00",
+          pCBS: "8.00",
+          pCBSEfet: "3.20",
+          vCBS: "16.00",
+          vIBS: "20.00",
+        }}
+        vItem="536.00"
+      />,
+    );
+
+    expect(html).toContain("4,00% efet.");
+    expect(html).toContain("3,20% efet.");
+    expect(html).toContain("cClassTrib 200003");
+    expect(html).toContain("536,00");
+  });
+
+  it("exibe bloco de IBS/CBS e vTotDFe no DACTe", () => {
+    const html = renderToStaticMarkup(
+      <CteIbsCbsBlock
+        imp={{
+          ICMS: { CST: "00" },
+          IBSCBS: {
+            CST: "000",
+            cClassTrib: "000001",
+            vBC: "1000.00",
+            pIBSUF: "0.10",
+            vIBSUF: "1.00",
+            vIBS: "1.00",
+            pCBS: "0.90",
+            vCBS: "9.00",
+          },
+          vTotDFe: "1010.00",
+        }}
+      />,
+    );
+
+    expect(html).toContain("IBS / CBS – Reforma Tributária");
+    expect(html).toContain("1.010,00");
+    expect(html).toContain("0,90%");
+    expect(html).toContain("9,00");
+  });
+
+  it("exibe bloco de IBS/CBS e vTotNF na NFS-e Padrão Nacional", () => {
+    const html = renderToStaticMarkup(
+      <SpedIbsCbsBlock
+        nfseIbsCbs={{
+          xLocalidadeIncid: "São Paulo",
+          vBC: "2000.00",
+          pIBSUF: "0.10",
+          vIBSUF: "2.00",
+          pIBSMun: "0.05",
+          vIBSMun: "1.00",
+          vIBSTot: "3.00",
+          pCBS: "0.90",
+          vCBS: "18.00",
+          vTotNF: "2021.00",
+        }}
+        dpsIbsCbs={{
+          CST: "000",
+          cClassTrib: "000001",
+          cIndOp: "050101",
+        }}
+      />,
+    );
+
+    expect(html).toContain("IBS / CBS – Reforma Tributária");
+    expect(html).toContain("050101");
+    expect(html).toContain("São Paulo");
+    expect(html).toContain("2.021,00");
+    expect(html).toContain("18,00");
   });
 });

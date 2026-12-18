@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
-import type { ICMSTot, Nfe, Vol } from "@/types/nfe";
+import type { Det, IbsCbsItem, ICMSTot, IsItem, Nfe, Total, Vol } from "@/types/nfe";
 import { useDocumentStore } from "@/store/documentStore";
 import {
+  CRT_REGIME,
   formatAccessKey,
   formatCEP,
   formatCNPJorCPF,
@@ -10,6 +11,7 @@ import {
   formatDate,
   formatDateTime,
   formatNFNumber,
+  formatPercentage,
   formatPhone,
   formatQuantity,
   formatTime,
@@ -159,6 +161,206 @@ export function IcmsTaxCalculation({ total }: { total: ICMSTot }) {
   );
 }
 
+function toFiniteNumber(value?: string): number {
+  const n = parseFloat(value || "");
+  return Number.isFinite(n) ? n : 0;
+}
+
+function hasPositiveValue(...values: (string | number | undefined)[]): boolean {
+  return values.some((v) => {
+    const n = typeof v === "number" ? v : toFiniteNumber(v);
+    return n > 0;
+  });
+}
+
+function resolveItemIbsValue(b: IbsCbsItem): string | undefined {
+  if (b.vIBS !== undefined && b.vIBS !== "") return b.vIBS;
+  if (b.vIBSUF !== undefined || b.vIBSMun !== undefined) {
+    return String(toFiniteNumber(b.vIBSUF) + toFiniteNumber(b.vIBSMun));
+  }
+  if (b.vTotIBSMonoItem !== undefined && b.vTotIBSMonoItem !== "") return b.vTotIBSMonoItem;
+  return undefined;
+}
+
+function resolveItemCbsValue(b: IbsCbsItem): string | undefined {
+  if (b.vCBS !== undefined && b.vCBS !== "") return b.vCBS;
+  if (b.vTotCBSMonoItem !== undefined && b.vTotCBSMonoItem !== "") return b.vTotCBSMonoItem;
+  return undefined;
+}
+
+export function IbsCbsTaxSummary({
+  total,
+  det,
+}: {
+  total: Total;
+  det: Det[];
+}) {
+  const ibsItems = det.filter((d) => d.imposto.IBSCBS);
+  const isItems = det.filter((d) => d.imposto.IS);
+  const sumIbsField = (pick: (b: IbsCbsItem) => string | undefined) =>
+    ibsItems.reduce((acc, d) => acc + toFiniteNumber(d.imposto.IBSCBS ? pick(d.imposto.IBSCBS) : undefined), 0);
+
+  const ibsTot = total.IBSCBSTot;
+  const totBCIBS =
+    ibsTot?.vBCIBSCBS ?? (sumIbsField((b) => b.vBC) > 0 ? String(sumIbsField((b) => b.vBC)) : undefined);
+  const totIBSUF =
+    ibsTot?.gIBS?.gIBSUF?.vIBSUF ??
+    (sumIbsField((b) => b.vIBSUF) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vIBSUF)) : undefined);
+  const totIBSMun =
+    ibsTot?.gIBS?.gIBSMun?.vIBSMun ??
+    (sumIbsField((b) => b.vIBSMun) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vIBSMun)) : undefined);
+  const totIBS =
+    ibsTot?.gIBS?.vIBS ??
+    (ibsItems.length > 0 ? String(sumIbsField((b) => resolveItemIbsValue(b))) : undefined);
+  const totCBS =
+    ibsTot?.gCBS?.vCBS ??
+    (ibsItems.length > 0 ? String(sumIbsField((b) => resolveItemCbsValue(b))) : undefined);
+  const totIS =
+    total.ISTot?.vIS ??
+    (isItems.length > 0
+      ? String(isItems.reduce((acc, d) => acc + toFiniteNumber(d.imposto.IS?.vIS), 0))
+      : undefined);
+
+  const monoIbs =
+    toFiniteNumber(ibsTot?.gMono?.vIBSMono) +
+    toFiniteNumber(ibsTot?.gMono?.vIBSMonoReten) +
+    toFiniteNumber(ibsTot?.gMono?.vIBSMonoRet) ||
+    sumIbsField((b) => b.vTotIBSMonoItem);
+  const monoCbs =
+    toFiniteNumber(ibsTot?.gMono?.vCBSMono) +
+    toFiniteNumber(ibsTot?.gMono?.vCBSMonoReten) +
+    toFiniteNumber(ibsTot?.gMono?.vCBSMonoRet) ||
+    sumIbsField((b) => b.vTotCBSMonoItem);
+  const estornoIbs = toFiniteNumber(ibsTot?.gEstornoCred?.vIBSEstCred) || sumIbsField((b) => b.vIBSEstCred);
+  const estornoCbs = toFiniteNumber(ibsTot?.gEstornoCred?.vCBSEstCred) || sumIbsField((b) => b.vCBSEstCred);
+  const showMonoOrEstorno = hasPositiveValue(monoIbs, monoCbs, estornoIbs, estornoCbs);
+
+  const credPresIbs = toFiniteNumber(ibsTot?.gIBS?.vCredPres);
+  const credPresCbs = toFiniteNumber(ibsTot?.gCBS?.vCredPres);
+  const totalDif =
+    toFiniteNumber(ibsTot?.gIBS?.gIBSUF?.vDif) +
+    toFiniteNumber(ibsTot?.gIBS?.gIBSMun?.vDif) +
+    toFiniteNumber(ibsTot?.gCBS?.vDif);
+  const totalDevTrib =
+    toFiniteNumber(ibsTot?.gIBS?.gIBSUF?.vDevTrib) +
+    toFiniteNumber(ibsTot?.gIBS?.gIBSMun?.vDevTrib) +
+    toFiniteNumber(ibsTot?.gCBS?.vDevTrib);
+  const showAdjustments = hasPositiveValue(credPresIbs, credPresCbs, totalDif, totalDevTrib);
+
+  return (
+    <div data-danfe-ibscbs-total>
+      <SectionTitle>Total do IBS / CBS / IS – Reforma Tributária</SectionTitle>
+      <div className="grid grid-cols-4">
+        <FieldSmallRight label="Base de Cálc. IBS / CBS" value={totBCIBS ? formatCurrency(totBCIBS) : ""} />
+        <FieldSmallRight label="Valor IBS UF" value={totIBSUF ? formatCurrency(totIBSUF) : ""} />
+        <FieldSmallRight label="Valor IBS Município" value={totIBSMun ? formatCurrency(totIBSMun) : ""} />
+        <FieldSmallRight label="Valor Total IBS" value={totIBS ? formatCurrency(totIBS) : ""} />
+      </div>
+      <div className="grid grid-cols-4">
+        <FieldSmallRight label="Valor Total CBS" value={totCBS ? formatCurrency(totCBS) : ""} />
+        <FieldSmallRight label="Valor Total IS" value={totIS ? formatCurrency(totIS) : ""} />
+        <FieldSmallRight
+          label="V. Total NF c/ IBS/CBS/IS"
+          value={total.vNFTot ? formatCurrency(total.vNFTot) : ""}
+          className="font-bold"
+        />
+        <div className="rounded-sm border border-black px-[2pt] py-[1pt]" />
+      </div>
+      {showMonoOrEstorno && (
+        <div className="grid grid-cols-4">
+          <FieldSmallRight label="IBS Monofásico" value={monoIbs > 0 ? formatCurrency(monoIbs) : ""} />
+          <FieldSmallRight label="CBS Monofásico" value={monoCbs > 0 ? formatCurrency(monoCbs) : ""} />
+          <FieldSmallRight label="Estorno Créd. IBS" value={estornoIbs > 0 ? formatCurrency(estornoIbs) : ""} />
+          <FieldSmallRight label="Estorno Créd. CBS" value={estornoCbs > 0 ? formatCurrency(estornoCbs) : ""} />
+        </div>
+      )}
+      {showAdjustments && (
+        <div className="grid grid-cols-4">
+          <FieldSmallRight label="Créd. Presumido IBS" value={credPresIbs > 0 ? formatCurrency(credPresIbs) : ""} />
+          <FieldSmallRight label="Créd. Presumido CBS" value={credPresCbs > 0 ? formatCurrency(credPresCbs) : ""} />
+          <FieldSmallRight label="Diferimento IBS/CBS" value={totalDif > 0 ? formatCurrency(totalDif) : ""} />
+          <FieldSmallRight label="Devolução Tributos" value={totalDevTrib > 0 ? formatCurrency(totalDevTrib) : ""} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ProductIbsCbsSummary({
+  ibscbs,
+  isTax,
+  vItem,
+}: {
+  ibscbs?: IbsCbsItem;
+  isTax?: IsItem;
+  vItem?: string;
+}) {
+  if (!ibscbs && !isTax && !vItem) return null;
+
+  const ibsParts: string[] = [];
+  if (ibscbs) {
+    if (ibscbs.CST) ibsParts.push(`CST ${ibscbs.CST}`);
+    if (ibscbs.cClassTrib) ibsParts.push(`cClassTrib ${ibscbs.cClassTrib}`);
+    if (ibscbs.vBC) ibsParts.push(`BC ${formatCurrency(ibscbs.vBC)}`);
+
+    const rateUF = ibscbs.pIBSUFEfet || ibscbs.pIBSUF;
+    if (rateUF || ibscbs.vIBSUF) {
+      const rateLabel = rateUF ? `${formatPercentage(rateUF)}${ibscbs.pIBSUFEfet ? " efet." : ""}` : "";
+      const valLabel = ibscbs.vIBSUF ? formatCurrency(ibscbs.vIBSUF) : "";
+      ibsParts.push(`IBS UF ${[rateLabel, valLabel ? `(${valLabel})` : ""].filter(Boolean).join(" ")}`);
+    }
+
+    const rateMun = ibscbs.pIBSMunEfet || ibscbs.pIBSMun;
+    if (rateMun || ibscbs.vIBSMun) {
+      const rateLabel = rateMun ? `${formatPercentage(rateMun)}${ibscbs.pIBSMunEfet ? " efet." : ""}` : "";
+      const valLabel = ibscbs.vIBSMun ? formatCurrency(ibscbs.vIBSMun) : "";
+      ibsParts.push(`IBS Mun ${[rateLabel, valLabel ? `(${valLabel})` : ""].filter(Boolean).join(" ")}`);
+    }
+
+    const itemIbs = resolveItemIbsValue(ibscbs);
+    if (itemIbs) ibsParts.push(`IBS ${formatCurrency(itemIbs)}`);
+
+    const rateCBS = ibscbs.pCBSEfet || ibscbs.pCBS;
+    const itemCbs = resolveItemCbsValue(ibscbs);
+    if (rateCBS || itemCbs) {
+      const rateLabel = rateCBS ? `${formatPercentage(rateCBS)}${ibscbs.pCBSEfet ? " efet." : ""}` : "";
+      const valLabel = itemCbs ? formatCurrency(itemCbs) : "";
+      ibsParts.push(`CBS ${[rateLabel, valLabel ? `(${valLabel})` : ""].filter(Boolean).join(" ")}`);
+    }
+
+    if (hasPositiveValue(ibscbs.vTotIBSMonoItem) || hasPositiveValue(ibscbs.vTotCBSMonoItem)) {
+      const monoParts: string[] = [];
+      if (hasPositiveValue(ibscbs.vTotIBSMonoItem)) monoParts.push(`IBS ${formatCurrency(ibscbs.vTotIBSMonoItem!)}`);
+      if (hasPositiveValue(ibscbs.vTotCBSMonoItem)) monoParts.push(`CBS ${formatCurrency(ibscbs.vTotCBSMonoItem!)}`);
+      ibsParts.push(`Mono: ${monoParts.join(" / ")}`);
+    }
+
+    if (hasPositiveValue(ibscbs.vIBSEstCred) || hasPositiveValue(ibscbs.vCBSEstCred)) {
+      const estParts: string[] = [];
+      if (hasPositiveValue(ibscbs.vIBSEstCred)) estParts.push(`IBS ${formatCurrency(ibscbs.vIBSEstCred!)}`);
+      if (hasPositiveValue(ibscbs.vCBSEstCred)) estParts.push(`CBS ${formatCurrency(ibscbs.vCBSEstCred!)}`);
+      ibsParts.push(`Est. Créd.: ${estParts.join(" / ")}`);
+    }
+  }
+
+  const isParts: string[] = [];
+  if (isTax) {
+    if (isTax.CST) isParts.push(`CST ${isTax.CST}`);
+    if (isTax.cClassTrib) isParts.push(`cClassTrib ${isTax.cClassTrib}`);
+    if (isTax.vBC) isParts.push(`BC ${formatCurrency(isTax.vBC)}`);
+    if (isTax.pIS) isParts.push(`Alíq ${formatPercentage(isTax.pIS)}`);
+    if (isTax.vIS) isParts.push(`Valor ${formatCurrency(isTax.vIS)}`);
+  }
+
+  return (
+    <div data-danfe-item-ibscbs className="mt-[1pt] text-[5.5pt] leading-[1.15]">
+      {ibsParts.length > 0 && <div>IBS/CBS: {ibsParts.join(" | ")}</div>}
+      {isParts.length > 0 && <div>IS: {isParts.join(" | ")}</div>}
+      {vItem && <div>V. Item (c/ IBS/CBS/IS): {formatCurrency(vItem)}</div>}
+    </div>
+  );
+}
+
 function summarizeVolumes(vol?: Vol[]) {
   if (!vol || vol.length === 0) return null;
   const toNum = (v?: string) => {
@@ -288,10 +490,12 @@ function DanfeHeaderBlock({
   protNFe,
   accessKey,
   pageInfo,
+  showCrt = false,
 }: Pick<Nfe["infNFe"], "emit" | "ide"> & {
   protNFe: Nfe["protNFe"];
   accessKey: string;
   pageInfo?: { current: number; total: number };
+  showCrt?: boolean;
 }) {
   return (
     <div style={{ fontFamily: "'Times New Roman', Times, serif" }}>
@@ -314,6 +518,11 @@ function DanfeHeaderBlock({
             {emit.enderEmit.xMun} - {emit.enderEmit.UF}
             {emit.enderEmit.fone ? ` Fone/Fax: ${formatPhone(emit.enderEmit.fone)}` : " Fone/Fax:"}
           </div>
+          {showCrt && emit.CRT && (
+            <div data-danfe-emit-crt className="text-[7pt] leading-[1.1] mt-[1pt]">
+              CRT: {CRT_REGIME[emit.CRT] || emit.CRT}
+            </div>
+          )}
         </div>
 
         {/* Center: DANFE */}
@@ -402,42 +611,63 @@ function DanfeHeaderBlock({
 function ProductRows({
   items,
   rowRefs,
+  showIbsCbs = false,
 }: {
   items: Nfe["infNFe"]["det"];
   rowRefs?: React.MutableRefObject<(HTMLTableRowElement | null)[]>;
+  showIbsCbs?: boolean;
 }) {
   return (
     <>
-      {items.map((item, index) => (
-        <tr
-          key={item.nItem}
-          ref={(el) => {
-            if (rowRefs) {
-              rowRefs.current[index] = el;
-            }
-          }}
-        >
-          <td className="border border-black px-[1pt] py-[1pt] align-top text-[6pt]">{item.prod.cProd}</td>
-          <td data-danfe-product-description className="border border-black px-[1pt] py-[1pt] align-top text-[6pt]">
-            <ProductDescription product={item.prod} additionalInfo={item.infAdProd} />
-          </td>
-          <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">{item.prod.NCM}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">
-            {item.imposto.ICMS?.orig || ""}{item.imposto.ICMS?.CST || item.imposto.ICMS?.CSOSN || ""}
-          </td>
-          <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">{item.prod.CFOP}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">{item.prod.uCom}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatQuantity(item.prod.qCom)}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatCurrency(item.prod.vUnCom)}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatCurrency(item.prod.vProd)}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.prod.vDesc ? formatCurrency(item.prod.vDesc) : ""}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.vBC ? formatCurrency(item.imposto.ICMS.vBC) : ""}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.vICMS ? formatCurrency(item.imposto.ICMS.vICMS) : ""}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.IPI?.vIPI ? formatCurrency(item.imposto.IPI.vIPI) : ""}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.pICMS || ""}</td>
-          <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.IPI?.pIPI || ""}</td>
-        </tr>
-      ))}
+      {items.map((item, index) => {
+        const classTrib = item.imposto.IBSCBS?.cClassTrib || item.imposto.IS?.cClassTrib;
+        const ibsCst = item.imposto.IBSCBS?.CST;
+        return (
+          <tr
+            key={item.nItem}
+            ref={(el) => {
+              if (rowRefs) {
+                rowRefs.current[index] = el;
+              }
+            }}
+          >
+            <td className="border border-black px-[1pt] py-[1pt] align-top text-[6pt]">{item.prod.cProd}</td>
+            <td data-danfe-product-description className="border border-black px-[1pt] py-[1pt] align-top text-[6pt]">
+              <ProductDescription product={item.prod} additionalInfo={item.infAdProd} />
+              {showIbsCbs && (
+                <ProductIbsCbsSummary
+                  ibscbs={item.imposto.IBSCBS}
+                  isTax={item.imposto.IS}
+                  vItem={item.vItem}
+                />
+              )}
+            </td>
+            <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">
+              <div>{item.prod.NCM}</div>
+              {showIbsCbs && classTrib && (
+                <div className="text-[5pt] leading-[1.1]">CT:{classTrib}</div>
+              )}
+            </td>
+            <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">
+              <div>{item.imposto.ICMS?.orig || ""}{item.imposto.ICMS?.CST || item.imposto.ICMS?.CSOSN || ""}</div>
+              {showIbsCbs && ibsCst && (
+                <div className="text-[5pt] leading-[1.1]">RTC:{ibsCst}</div>
+              )}
+            </td>
+            <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">{item.prod.CFOP}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-center align-top text-[6pt]">{item.prod.uCom}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatQuantity(item.prod.qCom)}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatCurrency(item.prod.vUnCom)}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{formatCurrency(item.prod.vProd)}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.prod.vDesc ? formatCurrency(item.prod.vDesc) : ""}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.vBC ? formatCurrency(item.imposto.ICMS.vBC) : ""}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.vICMS ? formatCurrency(item.imposto.ICMS.vICMS) : ""}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.IPI?.vIPI ? formatCurrency(item.imposto.IPI.vIPI) : ""}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.ICMS?.pICMS || ""}</td>
+            <td className="border border-black px-[1pt] py-[1pt] text-right align-top text-[6pt]">{item.imposto.IPI?.pIPI || ""}</td>
+          </tr>
+        );
+      })}
     </>
   );
 }
@@ -450,11 +680,13 @@ function ProductsTable({
   rowRefs,
   headRef,
   titleRef,
+  showIbsCbs = false,
 }: {
   items: Nfe["infNFe"]["det"];
   rowRefs?: React.MutableRefObject<(HTMLTableRowElement | null)[]>;
   headRef?: React.Ref<HTMLTableSectionElement>;
   titleRef?: React.Ref<HTMLDivElement>;
+  showIbsCbs?: boolean;
 }) {
   return (
     <div>
@@ -467,8 +699,8 @@ function ProductsTable({
             <tr className="bg-gray-200">
               <ProductHeading align="left">Código<br/>Produto</ProductHeading>
               <ProductHeading align="left">Descrição do Produto / Serviço</ProductHeading>
-              <ProductHeading>NCM/SH</ProductHeading>
-              <ProductHeading>O/CST</ProductHeading>
+              <ProductHeading>{showIbsCbs ? <>NCM/SH<br/>cClassTrib</> : "NCM/SH"}</ProductHeading>
+              <ProductHeading>{showIbsCbs ? <>O/CST<br/>CST RTC</> : "O/CST"}</ProductHeading>
               <ProductHeading>CFOP</ProductHeading>
               <ProductHeading>UN</ProductHeading>
               <ProductHeading>Quant</ProductHeading>
@@ -483,7 +715,7 @@ function ProductsTable({
             </tr>
           </thead>
           <tbody>
-            <ProductRows items={items} rowRefs={rowRefs} />
+            <ProductRows items={items} rowRefs={rowRefs} showIbsCbs={showIbsCbs} />
           </tbody>
         </table>
       </div>
@@ -562,7 +794,7 @@ export function DANFEViewer({ nfe }: Props) {
             RECEBEMOS DE <span className="font-bold">{emit.xNome}</span> OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA ABAIXO.
           </div>
           <div className="text-[7pt] leading-[1.2] mt-[1pt]">
-            EMISSÃO: {formatDate(ide.dhEmi)} VALOR TOTAL: {formatCurrency(total.ICMSTot.vNF)}
+            EMISSÃO: {formatDate(ide.dhEmi)} VALOR TOTAL: {formatCurrency(showIbsCbs && total.vNFTot ? total.vNFTot : total.ICMSTot.vNF)}
             {dest?.xNome && (
               <> DESTINATÁRIO: {dest.xNome}{dest.enderDest ? ` - ${dest.enderDest.xLgr}, ${dest.enderDest.nro} ${dest.enderDest.xBairro} ${dest.enderDest.xMun}-${dest.enderDest.UF}` : ""}</>
             )}
@@ -727,88 +959,16 @@ export function DANFEViewer({ nfe }: Props) {
   );
 
   // ---- IBS / CBS (Reforma Tributária) ----
-  const ibsItems = det.filter((d) => d.imposto.IBSCBS);
-  const sumIbsField = (pick: (b: NonNullable<(typeof det)[number]["imposto"]["IBSCBS"]>) => string | undefined) => {
-    const sum = ibsItems.reduce((acc, d) => {
-      const raw = d.imposto.IBSCBS ? pick(d.imposto.IBSCBS) : undefined;
-      const n = parseFloat(raw || "");
-      return acc + (Number.isFinite(n) ? n : 0);
-    }, 0);
-    return sum;
-  };
   const hasIbsData =
     !!total.IBSCBSTot ||
     !!total.ISTot ||
     !!total.vNFTot ||
-    ibsItems.length > 0 ||
-    det.some((d) => d.imposto.IS);
-  const totIBSUF =
-    total.IBSCBSTot?.gIBS?.gIBSUF?.vIBSUF ?? (sumIbsField((b) => b.vIBSUF) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vIBSUF)) : undefined);
-  const totIBSMun =
-    total.IBSCBSTot?.gIBS?.gIBSMun?.vIBSMun ?? (sumIbsField((b) => b.vIBSMun) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vIBSMun)) : undefined);
-  const totIBS =
-    total.IBSCBSTot?.gIBS?.vIBS ?? (sumIbsField((b) => b.vIBS) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vIBS)) : undefined);
-  const totCBS =
-    total.IBSCBSTot?.gCBS?.vCBS ?? (sumIbsField((b) => b.vCBS) > 0 || ibsItems.length > 0 ? String(sumIbsField((b) => b.vCBS)) : undefined);
-  const totBCIBS = total.IBSCBSTot?.vBCIBSCBS ?? (sumIbsField((b) => b.vBC) > 0 ? String(sumIbsField((b) => b.vBC)) : undefined);
+    det.some((d) => !!d.imposto.IBSCBS || !!d.imposto.IS || !!d.vItem);
+  const showIbsCbsDetails = showIbsCbs && hasIbsData;
 
-  const ibsCbsSection =
-    showIbsCbs && hasIbsData ? (
-      <div>
-        <SectionTitle>IBS / CBS – Reforma Tributária</SectionTitle>
-        <div className="grid grid-cols-4">
-          <FieldSmallRight label="Base IBS / CBS" value={totBCIBS ? formatCurrency(totBCIBS) : ""} />
-          <FieldSmallRight label="IBS UF" value={totIBSUF ? formatCurrency(totIBSUF) : ""} />
-          <FieldSmallRight label="IBS Município" value={totIBSMun ? formatCurrency(totIBSMun) : ""} />
-          <FieldSmallRight label="Total IBS" value={totIBS ? formatCurrency(totIBS) : ""} />
-        </div>
-        <div className="grid grid-cols-4">
-          <FieldSmallRight label="Total CBS" value={totCBS ? formatCurrency(totCBS) : ""} />
-          <FieldSmallRight label="Total IS" value={total.ISTot?.vIS ? formatCurrency(total.ISTot.vIS) : ""} />
-          <FieldSmallRight label="V. Total NF c/ IBS/CBS/IS" value={total.vNFTot ? formatCurrency(total.vNFTot) : ""} />
-          <div className="rounded-sm border border-black px-[2pt] py-[1pt]" />
-        </div>
-        {ibsItems.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[6pt] border-collapse">
-              <thead>
-                <tr className="bg-gray-200">
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">Item</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">CST</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">cClassTrib</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">BC IBS/CBS</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">IBS UF</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">IBS Mun</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">IBS</th>
-                  <th className="border border-black px-[1pt] py-[1pt] text-center font-bold uppercase">CBS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ibsItems.map((d) => {
-                  const b = d.imposto.IBSCBS!;
-                  return (
-                    <tr key={d.nItem}>
-                      <td className="border border-black px-[1pt] py-[1pt] text-center">{d.nItem}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-center">{b.CST || ""}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-center">{b.cClassTrib || ""}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-right">{b.vBC ? formatCurrency(b.vBC) : ""}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-right">{b.vIBSUF ? formatCurrency(b.vIBSUF) : ""}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-right">{b.vIBSMun ? formatCurrency(b.vIBSMun) : ""}</td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-right">
-                        {b.vIBS ? formatCurrency(b.vIBS) : b.vTotIBSMonoItem ? formatCurrency(b.vTotIBSMonoItem) : ""}
-                      </td>
-                      <td className="border border-black px-[1pt] py-[1pt] text-right">
-                        {b.vCBS ? formatCurrency(b.vCBS) : b.vTotCBSMonoItem ? formatCurrency(b.vTotCBSMonoItem) : ""}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    ) : null;
+  const ibsCbsSection = showIbsCbsDetails ? (
+    <IbsCbsTaxSummary total={total} det={det} />
+  ) : null;
 
   const topSections = (
     <>
@@ -828,6 +988,7 @@ export function DANFEViewer({ nfe }: Props) {
       protNFe={protNFe}
       accessKey={accessKey}
       pageInfo={{ current: pageNum, total: totalPages }}
+      showCrt={showIbsCbs}
     />
   );
 
@@ -891,7 +1052,7 @@ export function DANFEViewer({ nfe }: Props) {
       {receiptBlock}
       {headerBlockWithPage(1)}
       {topSections}
-      <ProductsTable items={det} />
+      <ProductsTable items={det} showIbsCbs={showIbsCbsDetails} />
       {additionalSection}
     </>
   );
@@ -910,7 +1071,7 @@ export function DANFEViewer({ nfe }: Props) {
             {receiptBlock}
             {headerBlockWithPage(1)}
             {topSections}
-            {firstPageProducts.length > 0 && <ProductsTable items={firstPageProducts} />}
+            {firstPageProducts.length > 0 && <ProductsTable items={firstPageProducts} showIbsCbs={showIbsCbsDetails} />}
             {continuationProductPages.length === 0 && additionalSection}
           </section>
 
@@ -927,7 +1088,7 @@ export function DANFEViewer({ nfe }: Props) {
                 </div>
                 <section className="danfe-page p-4 break-before-page">
                   {headerBlockWithPage(pageNum)}
-                  <ProductsTable items={items} />
+                  <ProductsTable items={items} showIbsCbs={showIbsCbsDetails} />
                   {index === continuationProductPages.length - 1 && additionalSection}
                 </section>
               </div>
@@ -949,7 +1110,7 @@ export function DANFEViewer({ nfe }: Props) {
           <div ref={measureAdditionalRef}>
             {additionalSection}
           </div>
-          <ProductsTable items={det} rowRefs={measureRowRefs} headRef={measureProductsHeadRef} titleRef={measureProductsTitleRef} />
+          <ProductsTable items={det} rowRefs={measureRowRefs} headRef={measureProductsHeadRef} titleRef={measureProductsTitleRef} showIbsCbs={showIbsCbsDetails} />
         </div>
         <div className="p-4">
           <div ref={measureContinuationHeaderRef}>

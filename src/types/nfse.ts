@@ -139,6 +139,7 @@ export interface SpedInfNfse {
   nDFSe: string;
   emit: SpedEmit;
   valores: SpedValoresNfse;
+  IBSCBS?: SpedIbsCbsNfse;
   dps?: SpedDps;
 }
 
@@ -161,7 +162,47 @@ export interface SpedEndereco {
 }
 
 export interface SpedValoresNfse {
+  vBC?: string;
+  pAliqAplic?: string;
+  vISSQN?: string;
+  vTotalRet?: string;
   vLiq: string;
+}
+
+export interface SpedIbsCbsNfse {
+  cLocalidadeIncid?: string;
+  xLocalidadeIncid?: string;
+  pRedutor?: string;
+  vBC?: string;
+  pIBSUF?: string;
+  pIBSUFEfet?: string;
+  pRedAliqUF?: string;
+  pIBSMun?: string;
+  pIBSMunEfet?: string;
+  pRedAliqMun?: string;
+  pCBS?: string;
+  pCBSEfet?: string;
+  pRedAliqCBS?: string;
+  vTotNF?: string;
+  vIBSTot?: string;
+  vIBSUF?: string;
+  vDifUF?: string;
+  vIBSMun?: string;
+  vDifMun?: string;
+  vCredPresIBS?: string;
+  vCBS?: string;
+  vDifCBS?: string;
+  vCredPresCBS?: string;
+}
+
+export interface SpedIbsCbsDps {
+  finNFSe?: string;
+  indFinal?: string;
+  cIndOp?: string;
+  tpOper?: string;
+  indDest?: string;
+  CST?: string;
+  cClassTrib?: string;
 }
 
 export interface SpedDps {
@@ -182,6 +223,7 @@ export interface SpedInfDps {
   toma: SpedTomador;
   serv: SpedServico;
   valores: SpedValoresDps;
+  IBSCBS?: SpedIbsCbsDps;
 }
 
 export interface SpedPrestador {

@@ -10,6 +10,12 @@ import { parseXml } from "@/services/xmlParser";
 import { persistToFile } from "@/utils/persistentStorage";
 import { deleteFromLibrary, storeXmlInLibrary } from "@/services/xmlLibrary";
 import { isTauriRuntime } from "@/utils/runtime";
+import {
+  IBS_CBS_AUTO_ACTIVATED_2027_KEY,
+  SHOW_IBS_CBS_KEY,
+  isIbsCbsAutoActivationActive,
+  resolveInitialShowIbsCbs,
+} from "@/utils/ibsCbsActivation";
 
 interface DocumentState {
   currentDocument: ParsedDocument | null;
@@ -42,6 +48,7 @@ interface DocumentState {
   setDownloadDir: (dir: string) => void;
   setGroupByEmitente: (enabled: boolean) => void;
   setShowIbsCbs: (enabled: boolean) => void;
+  syncIbsCbsAutoActivation: (now?: Date) => void;
   initializeDownloadDir: () => Promise<void>;
   clearRecentFiles: () => void;
   removeRecentFile: (fileId: string) => void;
@@ -58,7 +65,6 @@ const DOWNLOAD_DIR_KEY = "xmlviewer-download-dir";
 const RECENT_FILES_KEY = "xmlviewer-recent";
 const RECENT_CACHE_KEY = "xmlviewer-recent-cache";
 const GROUP_BY_EMITENTE_KEY = "xmlviewer-group-by-emitente";
-const SHOW_IBS_CBS_KEY = "xmlviewer-show-ibs-cbs";
 const FILE_READ_TIMEOUT_MS = 15_000;
 const CACHE_OPERATION_TIMEOUT_MS = 5_000;
 
@@ -104,16 +110,12 @@ function getGroupByEmitente(): boolean {
   return true;
 }
 
-function getShowIbsCbs(): boolean {
-  try {
-    const saved = localStorage.getItem(SHOW_IBS_CBS_KEY);
-    if (saved === null) return false;
-    if (saved === "0" || saved === "false") return false;
-    return true;
-  } catch {
-    /* ignore */
+function getInitialShowIbsCbs(): boolean {
+  const { enabled, mutatedStorage } = resolveInitialShowIbsCbs();
+  if (mutatedStorage) {
+    void persistToFile();
   }
-  return false;
+  return enabled;
 }
 
 function getMaxRecentFiles(): number {
@@ -646,7 +648,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   downloadDir: getDownloadDir(),
   isEdited: false,
   groupByEmitente: getGroupByEmitente(),
-  showIbsCbs: getShowIbsCbs(),
+  showIbsCbs: getInitialShowIbsCbs(),
 
   loadFile: async (fileId: string, xmlContent?: string) => {
     set({ loading: true, error: null });
@@ -811,11 +813,24 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setShowIbsCbs: (enabled: boolean) => {
     try {
       localStorage.setItem(SHOW_IBS_CBS_KEY, enabled ? "1" : "0");
+      if (isIbsCbsAutoActivationActive()) {
+        localStorage.setItem(IBS_CBS_AUTO_ACTIVATED_2027_KEY, "1");
+      }
     } catch {
       /* ignore */
     }
     set({ showIbsCbs: enabled });
     void persistToFile();
+  },
+
+  syncIbsCbsAutoActivation: (now: Date = new Date()) => {
+    const { enabled, mutatedStorage } = resolveInitialShowIbsCbs(localStorage, now);
+    if (mutatedStorage) {
+      if (get().showIbsCbs !== enabled) {
+        set({ showIbsCbs: enabled });
+      }
+      void persistToFile();
+    }
   },
 
   initializeDownloadDir: async () => {

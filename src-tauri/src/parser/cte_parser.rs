@@ -2,6 +2,7 @@ use crate::error::AppError;
 use crate::models::common::Endereco;
 use crate::models::cte::*;
 use super::{get_text, get_text_opt, find_child, find_children};
+use super::nfe_parser::parse_ibscbs;
 
 pub fn parse(xml: &str) -> Result<Cte, AppError> {
     let doc = roxmltree::Document::parse(xml)?;
@@ -160,6 +161,7 @@ fn parse_v_prest(el: &roxmltree::Node) -> VPrest {
 fn parse_imp_cte(el: &roxmltree::Node) -> ImpCte {
     let icms_el = find_child(el, "ICMS");
     let variant = icms_el.as_ref().and_then(|i| i.children().find(|c| c.is_element()));
+    let ibscbs_el = find_child(el, "IBSCBS");
 
     ImpCte {
         icms: variant.map(|v| IcmsCte {
@@ -172,6 +174,8 @@ fn parse_imp_cte(el: &roxmltree::Node) -> ImpCte {
             cst: String::new(), v_bc: None, p_icms: None, v_icms: None, p_red_bc: None,
         }),
         v_tot_trib: get_text_opt(el, "vTotTrib"),
+        ibscbs: ibscbs_el.map(|b| parse_ibscbs(&b)),
+        v_tot_dfe: get_text_opt(el, "vTotDFe"),
     }
 }
 

@@ -69,6 +69,7 @@ export interface Det {
   prod: Prod;
   imposto: Imposto;
   infAdProd?: string;
+  vItem?: string;
 }
 
 export interface Prod {
@@ -139,14 +140,28 @@ export interface IbsCbsItem {
   indDoacao?: string;
   vBC?: string;
   pIBSUF?: string;
+  pIBSUFEfet?: string;
+  pRedAliqUF?: string;
+  vDifUF?: string;
+  vDevTribUF?: string;
   vIBSUF?: string;
   pIBSMun?: string;
+  pIBSMunEfet?: string;
+  pRedAliqMun?: string;
+  vDifMun?: string;
+  vDevTribMun?: string;
   vIBSMun?: string;
   vIBS?: string;
   pCBS?: string;
+  pCBSEfet?: string;
+  pRedAliqCBS?: string;
+  vDifCBS?: string;
+  vDevTribCBS?: string;
   vCBS?: string;
   vTotIBSMonoItem?: string;
   vTotCBSMonoItem?: string;
+  vIBSEstCred?: string;
+  vCBSEstCred?: string;
 }
 
 export interface IsItem {
@@ -208,6 +223,18 @@ export interface IbsCbsTot {
     vCBS?: string;
     vCredPres?: string;
     vCredPresCondSus?: string;
+  };
+  gMono?: {
+    vIBSMono?: string;
+    vCBSMono?: string;
+    vIBSMonoReten?: string;
+    vCBSMonoReten?: string;
+    vIBSMonoRet?: string;
+    vCBSMonoRet?: string;
+  };
+  gEstornoCred?: {
+    vIBSEstCred?: string;
+    vCBSEstCred?: string;
   };
 }
 

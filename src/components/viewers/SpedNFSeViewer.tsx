@@ -1,6 +1,14 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { SpedCompNfse } from "@/types/nfse";
-import { formatCNPJorCPF, formatCurrency, formatDate, formatDateTime, formatCEP } from "@/utils/formatters";
+import type { SpedCompNfse, SpedIbsCbsDps, SpedIbsCbsNfse } from "@/types/nfse";
+import { useDocumentStore } from "@/store/documentStore";
+import {
+  formatCNPJorCPF,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatCEP,
+  formatPercentage,
+} from "@/utils/formatters";
 import {
   measureA4HeightPx,
   PAGE_PADDING_PX,
@@ -69,10 +77,109 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
+function toFiniteNumber(value?: string): number {
+  const n = parseFloat(value || "");
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function SpedIbsCbsBlock({
+  nfseIbsCbs,
+  dpsIbsCbs,
+}: {
+  nfseIbsCbs?: SpedIbsCbsNfse;
+  dpsIbsCbs?: SpedIbsCbsDps;
+}) {
+  if (!nfseIbsCbs && !dpsIbsCbs) return null;
+
+  const rateUF = nfseIbsCbs?.pIBSUFEfet || nfseIbsCbs?.pIBSUF;
+  const rateMun = nfseIbsCbs?.pIBSMunEfet || nfseIbsCbs?.pIBSMun;
+  const rateCBS = nfseIbsCbs?.pCBSEfet || nfseIbsCbs?.pCBS;
+  const totalIBS =
+    nfseIbsCbs?.vIBSTot ??
+    (nfseIbsCbs?.vIBSUF !== undefined || nfseIbsCbs?.vIBSMun !== undefined
+      ? String(toFiniteNumber(nfseIbsCbs.vIBSUF) + toFiniteNumber(nfseIbsCbs.vIBSMun))
+      : undefined);
+
+  const formatRateAndValue = (rate?: string, effective?: string, value?: string) => {
+    const parts: string[] = [];
+    if (rate) parts.push(`${formatPercentage(rate)}${effective ? " efet." : ""}`);
+    if (value) parts.push(formatCurrency(value));
+    return parts.join(" · ");
+  };
+
+  const hasDpsClassification = Boolean(
+    dpsIbsCbs?.CST || dpsIbsCbs?.cClassTrib || dpsIbsCbs?.cIndOp || nfseIbsCbs?.xLocalidadeIncid,
+  );
+  const totalDif =
+    toFiniteNumber(nfseIbsCbs?.vDifUF) +
+    toFiniteNumber(nfseIbsCbs?.vDifMun) +
+    toFiniteNumber(nfseIbsCbs?.vDifCBS);
+  const hasCreditsOrDif =
+    toFiniteNumber(nfseIbsCbs?.vCredPresIBS) > 0 ||
+    toFiniteNumber(nfseIbsCbs?.vCredPresCBS) > 0 ||
+    totalDif > 0;
+
+  return (
+    <div data-danfse-ibscbs>
+      <SectionTitle>IBS / CBS – Reforma Tributária</SectionTitle>
+      {hasDpsClassification && (
+        <div className="grid grid-cols-4">
+          <Field label="CST IBS / CBS" value={dpsIbsCbs?.CST || ""} />
+          <Field label="Classificação Tributária" value={dpsIbsCbs?.cClassTrib || ""} />
+          <Field label="Indicador Operação (cIndOp)" value={dpsIbsCbs?.cIndOp || ""} />
+          <Field label="Localidade Incidência" value={nfseIbsCbs?.xLocalidadeIncid || ""} />
+        </div>
+      )}
+      <div className="grid grid-cols-4">
+        <FieldRight
+          label="Base de Cálc. IBS / CBS"
+          value={nfseIbsCbs?.vBC ? formatCurrency(nfseIbsCbs.vBC) : ""}
+        />
+        <FieldRight
+          label="IBS UF"
+          value={formatRateAndValue(rateUF, nfseIbsCbs?.pIBSUFEfet, nfseIbsCbs?.vIBSUF)}
+        />
+        <FieldRight
+          label="IBS Município"
+          value={formatRateAndValue(rateMun, nfseIbsCbs?.pIBSMunEfet, nfseIbsCbs?.vIBSMun)}
+        />
+        <FieldRight label="Total IBS" value={totalIBS ? formatCurrency(totalIBS) : ""} />
+      </div>
+      <div className="grid grid-cols-4">
+        <FieldRight
+          label="CBS"
+          value={formatRateAndValue(rateCBS, nfseIbsCbs?.pCBSEfet, nfseIbsCbs?.vCBS)}
+        />
+        <FieldRight
+          label="Valor Total NFS-e (IBS/CBS)"
+          value={nfseIbsCbs?.vTotNF ? formatCurrency(nfseIbsCbs.vTotNF) : ""}
+          className="font-bold"
+        />
+        <div className="rounded-sm border border-black px-[2pt] py-[1pt]" />
+        <div className="rounded-sm border border-black px-[2pt] py-[1pt]" />
+      </div>
+      {hasCreditsOrDif && (
+        <div className="grid grid-cols-3">
+          <FieldRight
+            label="Créd. Presumido IBS"
+            value={toFiniteNumber(nfseIbsCbs?.vCredPresIBS) > 0 ? formatCurrency(nfseIbsCbs!.vCredPresIBS!) : ""}
+          />
+          <FieldRight
+            label="Créd. Presumido CBS"
+            value={toFiniteNumber(nfseIbsCbs?.vCredPresCBS) > 0 ? formatCurrency(nfseIbsCbs!.vCredPresCBS!) : ""}
+          />
+          <FieldRight label="Diferimento IBS/CBS" value={totalDif > 0 ? formatCurrency(totalDif) : ""} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SpedNFSeViewer({ nfse }: Props) {
   const { infNFSe } = nfse;
   const dps = infNFSe.dps;
   const infDps = dps?.infDPS;
+  const showIbsCbs = useDocumentStore((s) => s.showIbsCbs);
 
   const measureRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -220,12 +327,19 @@ export function SpedNFSeViewer({ nfse }: Props) {
     </div>
   );
 
+  const hasIbsCbsData = Boolean(infNFSe.IBSCBS || infDps?.IBSCBS);
+  const ibsCbsBlock =
+    showIbsCbs && hasIbsCbsData ? (
+      <SpedIbsCbsBlock nfseIbsCbs={infNFSe.IBSCBS} dpsIbsCbs={infDps?.IBSCBS} />
+    ) : null;
+
   const contentBlocks: ContentBlock[] = [
     { key: "header", node: headerBlock },
     { key: "provider", node: providerBlock },
     ...(customerBlock ? [{ key: "customer", node: customerBlock }] : []),
     ...(serviceBlock ? [{ key: "service", node: serviceBlock }] : []),
     { key: "values", node: valuesBlock },
+    ...(ibsCbsBlock ? [{ key: "ibscbs", node: ibsCbsBlock }] : []),
     { key: "others", node: othersBlock },
   ];
 
@@ -244,7 +358,7 @@ export function SpedNFSeViewer({ nfse }: Props) {
     const nextChunks = chunkBlockKeys(blockKeys, heights, pageContentHeight);
     setPageChunks((prev) => (arePageChunksEqual(prev, nextChunks) ? prev : nextChunks));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockKeySignature, nfse]);
+  }, [blockKeySignature, nfse, showIbsCbs]);
 
   useLayoutEffect(() => {
     recalculate();

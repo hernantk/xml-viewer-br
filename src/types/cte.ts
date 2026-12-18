@@ -1,4 +1,5 @@
 import type { Endereco } from "./common";
+import type { IbsCbsItem } from "./nfe";
 
 export interface Cte {
   infCte: InfCte;
@@ -90,6 +91,8 @@ export interface CompPrest {
 export interface ImpCte {
   ICMS: IcmsCte;
   vTotTrib?: string;
+  IBSCBS?: IbsCbsItem;
+  vTotDFe?: string;
 }
 
 export interface IcmsCte {

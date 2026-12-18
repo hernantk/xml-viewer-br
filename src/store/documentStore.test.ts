@@ -436,4 +436,28 @@ describe("documentStore recent file cache", () => {
       setItem.mockRestore();
     }
   });
+
+  it("ativa IBS/CBS automaticamente a partir de 01/01/2027 e respeita desativação manual depois disso", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 0));
+      const store = await importStore();
+      expect(store.getState().showIbsCbs).toBe(false);
+
+      vi.setSystemTime(new Date(2027, 0, 1, 0, 0, 1));
+      store.getState().syncIbsCbsAutoActivation();
+
+      expect(store.getState().showIbsCbs).toBe(true);
+      expect(localStorage.getItem("xmlviewer-show-ibs-cbs")).toBe("1");
+      expect(localStorage.getItem("xmlviewer-ibs-cbs-auto-2027")).toBe("1");
+
+      store.getState().setShowIbsCbs(false);
+      expect(store.getState().showIbsCbs).toBe(false);
+
+      store.getState().syncIbsCbsAutoActivation();
+      expect(store.getState().showIbsCbs).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

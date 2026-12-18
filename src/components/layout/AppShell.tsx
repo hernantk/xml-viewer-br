@@ -8,6 +8,7 @@ import { UpdaterModal } from "../common/UpdaterModal";
 import { useAssociatedFileOpen } from "@/hooks/useAssociatedFileOpen";
 import { useUpdater } from "@/hooks/useUpdater";
 import { migrateRecentFilesToLibrary, useDocumentStore } from "@/store/documentStore";
+import { getMsUntilIbsCbsAutoActivation } from "@/utils/ibsCbsActivation";
 
 export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -15,6 +16,7 @@ export function AppShell() {
   const loading = useDocumentStore((s) => s.loading);
   const error = useDocumentStore((s) => s.error);
   const initializeDownloadDir = useDocumentStore((s) => s.initializeDownloadDir);
+  const syncIbsCbsAutoActivation = useDocumentStore((s) => s.syncIbsCbsAutoActivation);
 
   const { nfeDownloadNotice } = useAssociatedFileOpen();
   const updater = useUpdater();
@@ -26,6 +28,34 @@ export function AppShell() {
   useEffect(() => {
     void migrateRecentFilesToLibrary();
   }, []);
+
+  useEffect(() => {
+    syncIbsCbsAutoActivation();
+
+    const handleResume = () => syncIbsCbsAutoActivation();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        syncIbsCbsAutoActivation();
+      }
+    };
+    window.addEventListener("focus", handleResume);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const msUntilActivation = getMsUntilIbsCbsAutoActivation();
+    const MAX_TIMEOUT_MS = 2_147_483_647;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (msUntilActivation !== null && msUntilActivation <= MAX_TIMEOUT_MS) {
+      timer = setTimeout(() => syncIbsCbsAutoActivation(), msUntilActivation + 50);
+    }
+
+    return () => {
+      window.removeEventListener("focus", handleResume);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    };
+  }, [syncIbsCbsAutoActivation]);
 
   return (
     <FileDropZone>

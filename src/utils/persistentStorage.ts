@@ -24,6 +24,7 @@ const PERSISTED_KEYS = [
   "xmlviewer-download-dir",
   "xmlviewer-group-by-emitente",
   "xmlviewer-show-ibs-cbs",
+  "xmlviewer-ibs-cbs-auto-2027",
   "xmlviewer-selected-cert",
 ] as const;
 

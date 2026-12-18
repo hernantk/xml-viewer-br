@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use super::common::Endereco;
+use super::nfe::IbsCbsItem;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +139,10 @@ pub struct ImpCte {
     pub icms: IcmsCte,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub v_tot_trib: Option<String>,
+    #[serde(rename = "IBSCBS", skip_serializing_if = "Option::is_none")]
+    pub ibscbs: Option<IbsCbsItem>,
+    #[serde(rename = "vTotDFe", skip_serializing_if = "Option::is_none")]
+    pub v_tot_dfe: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

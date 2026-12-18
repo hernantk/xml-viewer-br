@@ -45,6 +45,16 @@ export function formatQuantity(value: string | number): string {
   });
 }
 
+export function formatPercentage(value?: string | number): string {
+  if (value === undefined || value === null || value === "") return "";
+  const num = typeof value === "string" ? parseFloat(value) : value;
+  if (!Number.isFinite(num)) return String(value);
+  return `${num.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  })}%`;
+}
+
 export function formatDate(isoDate: string): string {
   if (!isoDate) return "";
 
@@ -105,6 +115,13 @@ export function formatNFNumber(num: string): string {
   const digits = num.replace(/\D/g, "");
   return digits.replace(/(\d)(?=(\d{3})+$)/g, "$1.");
 }
+
+export const CRT_REGIME: Record<string, string> = {
+  "1": "1 - Simples Nacional",
+  "2": "2 - Simples Nacional (Excesso Sublimite)",
+  "3": "3 - Regime Normal",
+  "4": "4 - Simples Nacional - MEI",
+};
 
 export const MODAL_FRETE: Record<string, string> = {
   "0": "0 - Contratação do Frete por conta do Remetente (CIF)",

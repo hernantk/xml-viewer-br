@@ -8,6 +8,7 @@ import {
   type LibraryStats,
 } from "@/services/xmlLibrary";
 import { formatBytes } from "@/utils/formatBytes";
+import { isIbsCbsAutoActivationActive } from "@/utils/ibsCbsActivation";
 import { isTauriRuntime } from "@/utils/runtime";
 
 interface SettingsModalProps { open: boolean; onClose: () => void }
@@ -99,7 +100,9 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     setMaxRecentFiles(numericValue);
     setDownloadDir(downloadDirValue.trim());
     setGroupByEmitente(groupValue);
-    setShowIbsCbs(taxesValue);
+    if (taxesValue !== showIbsCbs) {
+      setShowIbsCbs(taxesValue);
+    }
     onClose();
   };
 
@@ -136,7 +139,17 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             <h3 id="display-settings-title" className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Exibição</h3>
             <div className="grid gap-2 sm:grid-cols-2">
               <SettingToggle checked={groupValue} onChange={setGroupValue} icon={<Building2 size={17} />} label="Agrupar por emitente" description="Organiza as notas por empresa na barra lateral." />
-              <SettingToggle checked={taxesValue} onChange={setTaxesValue} icon={<Landmark size={17} />} label="Exibir IBS / CBS" description="Mostra os tributos da Reforma Tributária no DANFE." />
+              <SettingToggle
+                checked={taxesValue}
+                onChange={setTaxesValue}
+                icon={<Landmark size={17} />}
+                label="Exibir IBS / CBS"
+                description={
+                  isIbsCbsAutoActivationActive()
+                    ? "Mostra IBS, CBS e IS no DANFE, DACTe e NFS-e Nacional. Ativado automaticamente desde 01/01/2027."
+                    : "Mostra IBS, CBS e IS no DANFE, DACTe e NFS-e Nacional. Ativa automaticamente em 01/01/2027."
+                }
+              />
             </div>
           </section>
 

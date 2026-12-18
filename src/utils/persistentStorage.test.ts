@@ -107,6 +107,7 @@ describe("persistentStorage", () => {
       "xmlviewer-download-dir",
       "xmlviewer-group-by-emitente",
       "xmlviewer-show-ibs-cbs",
+      "xmlviewer-ibs-cbs-auto-2027",
       "xmlviewer-selected-cert",
     ];
     keys.forEach((key) => localStorage.setItem(key, "valor"));
